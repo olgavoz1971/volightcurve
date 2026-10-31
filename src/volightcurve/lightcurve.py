@@ -396,13 +396,16 @@ class VOLightCurve:
 
         Covers the table columns and the declared photcal PARAM units (zero-point flux,
         zero-point magnitude, effective wavelength). A column without a unit and a
-        calibration without a declared unit are fine. Only findings are returned.
+        calibration without a declared unit are fine in themselves. The exception is a
+        flux or magnitude column that has a calibration but no unit: that column cannot
+        be converted, so it is reported under ``column:<name>`` (no unit is assumed).
+        Only findings are returned.
 
         Returns:
             dict[str, UnitReport]: ``column:<name>`` or ``photcal:<column>:<PARAM name>``
                 to the report; empty when every declared unit is clean.
         """
-        from volightcurve.vo_unit_codec import inspect_unit_string
+        from volightcurve.vo_unit_codec import UnitReport, inspect_unit_string
 
         findings: dict = {}
 
@@ -414,6 +417,17 @@ class VOLightCurve:
         for name in self.table.colnames:
             unit = self.table[name].unit
             if unit is None:
+                photdm = self.photdms.get(name)
+                if photdm is not None and photdm.photcal is not None:
+                    kind = "magnitude" if name in self.get_mag_colnames() else "flux"
+                    if name in self.get_mag_colnames() or name in self.get_flux_colnames():
+                        findings[f"column:{name}"] = UnitReport(
+                            unit=None,
+                            errors=[
+                                f"the {kind} column has a calibration but no unit, so it "
+                                "cannot be converted; declare its unit (nothing is assumed)"
+                            ],
+                        )
                 continue
             add(f"column:{name}", _unit_text_for_check(unit))
         for column, photdm in self.photdms.items():
@@ -451,8 +465,12 @@ class VOLightCurve:
             return [f"Column {column!r} has no photometric calibration (photcal)."]
         unit = self.table[column].unit
         if column in self.get_mag_colnames():
-            return photdm.photcal.conversion_problems(mag_unit=unit)
-        return photdm.photcal.conversion_problems(flux_unit=unit)
+            return photdm.photcal.conversion_problems(
+                mag_unit=unit, mag_column_has_no_unit=unit is None
+            )
+        return photdm.photcal.conversion_problems(
+            flux_unit=unit, flux_column_has_no_unit=unit is None
+        )
 
     def time_problems(self) -> list[str]:
         """Lists what is missing in the time description. Never raises on data.

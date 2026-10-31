@@ -120,7 +120,9 @@ on an assembled lightcurve).
 
 ``inspect_conversion_photcal`` returns the same reasons as a list and does
 not change the calibration. A missing flux-column unit is not treated as
-dimensionless. Suggested stand-in zero points live in
+dimensionless: when a flux or magnitude column has a calibration but no unit,
+``conversion_problems`` and ``check_units`` report it up front (the column cannot be
+converted; declare its unit, nothing is assumed). Suggested stand-in zero points live in
 ``volightcurve.suggestions`` (with the reason for each) for a host that chooses to
 offer them to the user; this package does not apply them during conversion or on write.
 A file keyword ``MAG0`` or ``ZP_MAG`` without ``ZP_FLUX`` stores the

@@ -55,6 +55,8 @@ def inspect_conversion_photcal(
     mag_unit=None,
     zp_flux_unit_unparsed: bool = False,
     zp_mag_unit_unparsed: bool = False,
+    flux_column_has_no_unit: bool = False,
+    mag_column_has_no_unit: bool = False,
 ) -> list[str]:
     """Lists why this calibration cannot convert magnitude and flux.
 
@@ -75,6 +77,10 @@ def inspect_conversion_photcal(
             a unit.
         zp_mag_unit_unparsed (bool): The magnitude unit text was kept but is
             not a unit.
+        flux_column_has_no_unit (bool): The flux column being converted carries no unit.
+            Unlike ``flux_unit=None`` (skip the comparison), this reports the missing
+            unit, because the conversion cannot proceed without one. No unit is assumed.
+        mag_column_has_no_unit (bool): The same for the magnitude column being converted.
 
     Returns:
         list[str]: Empty when conversion may proceed.
@@ -110,6 +116,19 @@ def inspect_conversion_photcal(
         )
     else:
         mag_zp_unit = u.mag if zp_mag_unit in (None, "") else _as_unit(zp_mag_unit)
+
+    if flux_column_has_no_unit:
+        problems.append(
+            "The flux column has no unit while the zero-point flux unit is "
+            f"{zp_flux_unit or 'dimensionless'}. Nothing is assumed: declare the unit "
+            "of the column (for example dimensionless) before converting."
+        )
+    if mag_column_has_no_unit:
+        problems.append(
+            "The magnitude column has no unit while the zero-point magnitude unit is "
+            f"{zp_mag_unit or 'mag'}. Nothing is assumed: declare the unit of the "
+            "column before converting."
+        )
 
     if flux_unit is not None and flux_zp_unit is not None:
         column = _as_unit(flux_unit)

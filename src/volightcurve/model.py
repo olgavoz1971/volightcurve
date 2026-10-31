@@ -209,7 +209,14 @@ class PhotCal:
             raise ValueError("Magnitude system must be a string.")
         self.magnitude_system.type = value.strip()
 
-    def conversion_problems(self, *, flux_unit=None, mag_unit=None) -> list[str]:
+    def conversion_problems(
+        self,
+        *,
+        flux_unit=None,
+        mag_unit=None,
+        flux_column_has_no_unit: bool = False,
+        mag_column_has_no_unit: bool = False,
+    ) -> list[str]:
         """Lists why this calibration cannot convert magnitude and flux.
 
         Does not insert default zero points.
@@ -217,6 +224,8 @@ class PhotCal:
         Args:
             flux_unit: Flux column unit when a flux Quantity is in play.
             mag_unit: Magnitude unit when a magnitude Quantity is in play.
+            flux_column_has_no_unit (bool): The flux column to convert has no unit.
+            mag_column_has_no_unit (bool): The magnitude column to convert has no unit.
 
         Returns:
             list[str]: Empty when conversion may proceed.
@@ -235,6 +244,8 @@ class PhotCal:
             mag_unit=mag_unit,
             zp_flux_unit_unparsed=bool(zp._zp_flux_unit_unparsed),
             zp_mag_unit_unparsed=bool(zp._zp_mag_unit_unparsed),
+            flux_column_has_no_unit=flux_column_has_no_unit,
+            mag_column_has_no_unit=mag_column_has_no_unit,
         )
 
     def _require_conversion(self, *, flux_unit=None, mag_unit=None) -> None:
@@ -449,19 +460,33 @@ class PhotDM:
     def mag0(self, value):
         self.photcal.zp_mag = value
 
-    def conversion_problems(self, *, flux_unit=None, mag_unit=None) -> list[str]:
+    def conversion_problems(
+        self,
+        *,
+        flux_unit=None,
+        mag_unit=None,
+        flux_column_has_no_unit: bool = False,
+        mag_column_has_no_unit: bool = False,
+    ) -> list[str]:
         """Lists why this calibration cannot convert magnitude and flux.
 
         Args:
             flux_unit: Flux column unit, when relevant.
             mag_unit: Magnitude column unit, when relevant.
+            flux_column_has_no_unit (bool): The flux column to convert has no unit.
+            mag_column_has_no_unit (bool): The magnitude column to convert has no unit.
 
         Returns:
             list[str]: Empty when conversion may proceed; one sentence per problem.
         """
         if self.photcal is None:
             return ["No photometric calibration (photcal) is declared."]
-        return self.photcal.conversion_problems(flux_unit=flux_unit, mag_unit=mag_unit)
+        return self.photcal.conversion_problems(
+            flux_unit=flux_unit,
+            mag_unit=mag_unit,
+            flux_column_has_no_unit=flux_column_has_no_unit,
+            mag_column_has_no_unit=mag_column_has_no_unit,
+        )
 
     def __repr__(self):
         # f_id = self.filter_id

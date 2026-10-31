@@ -262,7 +262,7 @@ PhotDM shape (simplified): `VOLightCurve.photdms[col]` → hub → `PhotCal` →
 - Building `astropy.time.Time` only to convert JD to MJD or back; use `JD_TO_MJD`.
 - Adding a mission time offset (BTJD, BJD-2455197.5, ...) to a time column, or
   adding `timeorigin` by hand instead of `get_observation_times()`.
-- Stripping or replacing a column unit so that a conversion succeeds.
+- Stripping or replacing a column unit so that a conversion succeeds. A flux or magnitude column with a calibration but no unit is reported by `conversion_problems` / `check_units`; ask the user to declare the unit, do not assume one.
 - Inventing `FILTER` / ZP metadata the file does not carry, or presenting an interpreted value as declared.
 - Putting a display label (`V`, `Red`) into `filter_id`, or a service code into `name`. Store what the source declares in the right field; only `interpretation` guesses (a loose value with `/` is an identifier, a bare label is a name).
 - Inventing error↔value column pairing when discovery returns multiple matches.
