@@ -12,7 +12,11 @@ license = { text = "LicenseRef-Proprietary" }
 authors = [{ name = "Olga Vozyakova", email = "olgavoz@gmail.com"}]
 dependencies = [
     "numpy",
-    "astropy",
+    # astropy<6.1.7 silently drops a RESOURCE-level GROUP on VOTable
+    # serialization (VOTableFile.to_xml), with no error or warning. The
+    # photcal GROUP here is written at the RESOURCE level (not TABLE), so
+    # this floor is load-bearing, not a defensive extra.
+    "astropy>=6.1.7",
 ]
 
 [project.optional-dependencies]
