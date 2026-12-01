@@ -1,5 +1,7 @@
 # volightcurve
 
+Licence: [MIT](LICENSE).
+
 IVOA-oriented lightcurve I/O and photometric calibration for Python.
 
 Annotation of time, photometry, and related metadata largely follows the
