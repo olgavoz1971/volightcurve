@@ -15,6 +15,7 @@ import **only** ``volightcurve`` (and Astropy / NumPy / GAVO).
 | ``test_photcal_conversion.py`` | ``PhotCal`` / PogsonZeroPoint mag↔flux |
 | ``test_photcal_readiness.py`` | Empty ``PhotCal`` refuses conversion; unit mismatch is reported |
 | ``test_photometry_filter_name.py`` | Photcal GROUP ``identifier`` + ``name`` |
+| ``test_photcal_description.py`` | Photcal GROUP ``DESCRIPTION`` ↔ ``PhotCal.description`` |
 | ``test_time_reference.py`` | TIMESYS helpers and VOLightCurve ingest |
 | ``fixtures_votable.py`` | Shared Gaia-style VOTable bytes |
 

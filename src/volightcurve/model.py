@@ -140,6 +140,7 @@ class PhotCal:
         magnitude_system: MagnitudeSystem | None = None,
         photometry_filter: PhotometryFilter | None = None,
         identifier: str | None = None,
+        description: str | None = None,
     ):
         """Initialises a PhotCal instance.
 
@@ -154,6 +155,10 @@ class PhotCal:
             magnitude_system: Nested ``MagnitudeSystem``.
             photometry_filter: Optional ``PhotometryFilter``.
             identifier: Optional PhotCal identifier.
+            description: Optional free text about this calibration (where the
+                values come from, which photometric system they belong to).
+                Written as the ``DESCRIPTION`` of the VOTable photcal ``GROUP``
+                and read back from it; never used in conversion.
         """
         if zero_point is not None:
             self.zero_point = zero_point
@@ -167,6 +172,7 @@ class PhotCal:
         self.magnitude_system = magnitude_system or MagnitudeSystem(type=mag_sys or None)
         self.photometry_filter = photometry_filter
         self.identifier = identifier
+        self.description = description
 
     @property
     def zp_flux(self):

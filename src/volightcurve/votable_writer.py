@@ -96,8 +96,9 @@ def _photcal_params_from_photdm(photdm) -> dict:
     Returns:
         dict: Keys ``filter_identifier``, ``filter_name``, ``zero_point_flux``,
             ``zero_point_flux_unit`` (internal text or ``None``), ``zero_point_ref_mag``,
-            ``zero_point_ref_mag_unit``, ``magnitude_system``, ``effective_wavelength``
-            and ``effective_wavelength_unit``; ``None`` for everything not declared.
+            ``zero_point_ref_mag_unit``, ``magnitude_system``, ``effective_wavelength``,
+            ``effective_wavelength_unit`` and ``description``; ``None`` for everything
+            not declared.
     """
     params = {
         "filter_identifier": None,
@@ -109,6 +110,7 @@ def _photcal_params_from_photdm(photdm) -> dict:
         "magnitude_system": None,
         "effective_wavelength": None,
         "effective_wavelength_unit": "m",
+        "description": None,
     }
     phot_filter = photdm.filter
     if phot_filter is not None:
@@ -129,6 +131,7 @@ def _photcal_params_from_photdm(photdm) -> dict:
             params["zero_point_ref_mag"] = float(getattr(photcal.zp_mag, "value", photcal.zp_mag))
             params["zero_point_ref_mag_unit"] = photcal.zero_point._zp_mag_unit_text or "mag"
         params["magnitude_system"] = photcal.mag_sys or None
+        params["description"] = photcal.description or None
     return params
 
 
@@ -169,8 +172,9 @@ def _photcal_group_specs(photdms: dict, phot_field_ids: list[str], error_field_i
 def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, columns: list[str]) -> None:
     """Adds one ``GROUP name="photcal"`` to the resource and links its columns.
 
-    Only declared values become PARAMs. Every column gets ``FIELD/@ref`` and a
-    ``FIELDref`` inside the group.
+    Only declared values become PARAMs. A declared ``description`` becomes the
+    GROUP's ``DESCRIPTION``. Every column gets ``FIELD/@ref`` and a ``FIELDref``
+    inside the group.
 
     Args:
         vot_file: Astropy ``VOTableFile`` being built.
@@ -186,6 +190,8 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
     # TimeSeries Note: utype is mandatory, ucd="phot" is recommended for the group.
     g.utype = "PhotDM:PhotCal"
     g.ucd = "phot"
+    if params.get("description"):
+        g.description = params["description"]
 
     def add(name, value, datatype, utype, ucd, unit=None, arraysize=None, description=None):
         kwargs = {"name": name, "value": value, "datatype": datatype}

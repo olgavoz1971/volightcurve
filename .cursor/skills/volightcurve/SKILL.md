@@ -249,7 +249,9 @@ Everything else the package exports is for advanced use; you do not need it for 
 PhotDM shape (simplified): `VOLightCurve.photdms[col]` → hub → `PhotCal` →
 `PogsonZeroPoint` / stubs. Filter passport:
 `photDM:PhotometryFilter.identifier`; human label:
-`photDM:PhotometryFilter.name`.
+`photDM:PhotometryFilter.name`. Optional free text about a calibration:
+`PhotCal.description` ↔ the photcal GROUP's `DESCRIPTION` (never used in
+conversion).
 
 ## Anti-patterns (do not)
 

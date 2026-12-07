@@ -120,7 +120,8 @@ def extract_photdm(tree):
     groups linked to photometry columns. Handles inline ``PARAM`` entries and
     ``PARAMref`` indirection (the pattern used by modern VO publishers such as
     DaCHS/UPJS TAP services), plus ``FIELD/@ref`` links to ``photcal`` GROUP
-    ``@ID`` values (Gaia DR3 ARI epoch photometry).
+    ``@ID`` values (Gaia DR3 ARI epoch photometry). The GROUP's ``DESCRIPTION``
+    becomes ``PhotCal.description``.
 
     Args:
         tree: The GAVO VOTable tree node/element to parse.
@@ -163,6 +164,7 @@ def extract_photdm(tree):
                 "spectral_location_unit": None,
             }
             target_col = None
+            description = None
             group_id = getattr(node, "id", None) or getattr(node, "ID", None)
             for child in childIter:
                 target_param = None
@@ -174,6 +176,8 @@ def extract_photdm(tree):
                     target_param = id_map.get(getattr(child, "ref", None))
                 elif child.name_ == "FIELDref":
                     target_col = getattr(child, "ref", None)
+                elif child.name_ == "DESCRIPTION":
+                    description = _clean_text(getattr(child, "text_", None))
 
                 if target_param is not None:
                     ut = role_utype or (getattr(target_param, "utype", None) or "").lower()
@@ -212,7 +216,7 @@ def extract_photdm(tree):
                             )
 
             phot_filter = PhotometryFilter(**filter_params)
-            photcal = PhotCal(**cal_params, photometry_filter=phot_filter)
+            photcal = PhotCal(**cal_params, photometry_filter=phot_filter, description=description)
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
             if group_id:
                 photcal_groups[str(group_id)] = photdm

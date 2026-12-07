@@ -370,3 +370,7 @@ volightcurve/
 ### Filter identifier and filter name
 
 `PhotometryFilter.filter_id` is the PhotDM `identifier`: the code that identifies the filter in a Filter Profile Service (`TESS/TESS.Red`, `Palomar/ZTF.r`). `PhotometryFilter.name` is the PhotDM `name`: a short human-readable label (`Red`, `V`) for file names, titles and plots. The core stores each as declared. Only the interpretation of loose files guesses: a value containing `/` becomes the identifier, a bare label becomes the name.
+
+### Calibration description
+
+`PhotCal(..., description="...")` holds free text about one calibration: where its values come from, which photometric system they belong to, how it relates to other columns. `write_vo_lightcurve` writes it as the `DESCRIPTION` of that calibration's photcal `GROUP`; reading the VOTable puts it back on `PhotCal.description` (surrounding whitespace stripped; Astropy may re-wrap long text into several lines). Without a description no `DESCRIPTION` element is written. The text is never used in conversion. Only VOTable carries it.
