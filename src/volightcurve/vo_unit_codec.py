@@ -90,6 +90,37 @@ def to_internal(value: Any) -> str | None:
     return text or None
 
 
+def parse_unit_text(text: str) -> u.UnitBase:
+    """Parses unit text given in Python: generic syntax first, VOUnit for quoted symbols.
+
+    Text that the generic Astropy syntax reads is parsed as before. Text with a quoted
+    symbol, such as ``'electron'.s**-1`` (VOUnits 1.1, section 2.2; the Gaia DR4 flux
+    unit), is read in the VOUnit syntax. Other text is not tried in VOUnit, which in
+    some Astropy versions accepts any word as a new unit.
+
+    Args:
+        text (str): Unit text (internal form, not empty).
+
+    Returns:
+        astropy.units.UnitBase: The parsed unit.
+
+    Raises:
+        ValueError: When the text parses in neither syntax. Astropy refuses a quoted
+            unit whose name was already defined by an unquoted one in the same
+            process (docs/known_issues.md, issue 5).
+    """
+    text = str(text).strip()
+    try:
+        return u.Unit(text)
+    except (ValueError, TypeError) as generic_error:
+        if "'" not in text:
+            raise ValueError(f"{text!r} is not a valid unit: {generic_error}") from generic_error
+    try:
+        return u.Unit(text, format="vounit")
+    except (ValueError, TypeError) as vounit_error:
+        raise ValueError(f"{text!r} is not a valid unit: {vounit_error}") from vounit_error
+
+
 def to_wire(internal: str | None) -> str:
     """Maps internal storage to the VOTable ``unit`` attribute string.
 

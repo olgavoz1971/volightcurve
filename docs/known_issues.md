@@ -147,18 +147,34 @@ writing binary.
 
 Found 2026-12-07 with the same Gaia DR4 products.
 
-**Status (2026-12-08): fixed for VOTables read from a file; still open for a
-`PhotCal` built in Python from a string.** The VOTable reader now parses the
-`zeroPointFlux` unit once, in the unit syntax the file declares (VOUnit for
-VOTable 1.4 and later, CDS before; the rule Astropy applies to the columns of
-the same file), attaches it to the value and keeps the text verbatim. Text that
-does not parse in that syntax takes the previous path (generic syntax). The
-conversion check judges the unit attached to the value. Tests:
-`tests/test_zero_point_unit_declared_syntax.py`. `PhotCal(zp_flux_unit="'electron'.s**-1")`
-still parses the string in the generic syntax and keeps it as invalid; the text
-is still written out verbatim. See also issue 5, which limits the fix.
+**Status (2026-12-08): fixed, for VOTables read from a file and for a `PhotCal`
+built in Python from a string.** Issue 5 still limits both fixes: after an
+unquoted `electron` in the same process, the quoted text is refused and kept as
+invalid.
 
-**What happens:** `PhotCal(zp_flux=1.0, zp_flux_unit="'electron'.s**-1", ...)`
+*From a file:* the VOTable reader parses the `zeroPointFlux` unit once, in the
+unit syntax the file declares (VOUnit for VOTable 1.4 and later, CDS before; the
+rule Astropy applies to the columns of the same file), attaches it to the value
+and keeps the text verbatim. Text that does not parse in that syntax takes the
+generic path below. The conversion check judges the unit attached to the value.
+Tests: `tests/test_zero_point_unit_declared_syntax.py`.
+
+*From a string:* `vo_unit_codec.parse_unit_text` parses the text in the generic
+syntax first, as before, and in VOUnit only text with a quoted symbol
+(VOUnits 1.1, §2.2). It parses the `ZeroPoint` units and the units in the
+conversion check. Text that parsed before parses the same way. Text that parses
+in neither syntax is kept verbatim, as before, and reported as "not a valid
+unit" when a conversion is asked for. Unquoted text is not tried in VOUnit,
+because Astropy 6.1.7 accepts any word there as a new unit (`foo/s`). Tests:
+`tests/test_zero_point_unit_from_string.py`.
+
+The quoted unit parses to an Astropy custom unit. `is_equivalent` calls it
+equivalent to Astropy's own `electron / s`, but `Quantity.to` refuses to convert
+between the two (Astropy 6.1.7 and 8.0.3). A conversion still works when the
+column and the zero point carry the same Astropy text (`_quantity_in_unit` in
+`photdm.py`).
+
+**What happened before the fix:** `PhotCal(zp_flux=1.0, zp_flux_unit="'electron'.s**-1", ...)`
 (the VOUnit text Gaia uses for its flux columns) is kept as invalid:
 `Invalid zp_flux_unit ''electron'.s**-1' retained for photcal reconcile: ...
 'electron' is not a valid unit`. `conversion_problems` then reports

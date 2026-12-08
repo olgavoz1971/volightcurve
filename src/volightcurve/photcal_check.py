@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import astropy.units as u
 
+from volightcurve.vo_unit_codec import parse_unit_text
+
 
 class PhotCalError(ValueError):
     """Calibration cannot support a magnitude↔flux conversion.
@@ -24,7 +26,7 @@ class PhotCalError(ValueError):
 
 
 def _as_unit(value) -> u.Unit | None:
-    """Parses a unit text or Quantity unit.
+    """Parses a unit text or Quantity unit (generic syntax; VOUnit for quoted symbols).
 
     Args:
         value: Unit string, ``astropy.units.Unit``, or ``None``.
@@ -40,7 +42,7 @@ def _as_unit(value) -> u.Unit | None:
     if text in ("", "---"):
         return u.dimensionless_unscaled
     try:
-        return u.Unit(text)
+        return parse_unit_text(text)
     except (ValueError, TypeError, u.UnitsError, u.UnitTypeError):
         return None
 

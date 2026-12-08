@@ -15,7 +15,7 @@ from typing import Any
 import astropy.units as u
 import numpy as np
 
-from volightcurve.vo_unit_codec import to_internal
+from volightcurve.vo_unit_codec import parse_unit_text, to_internal
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ class ZeroPoint:
             unit = u.dimensionless_unscaled
             if internal_flux_unit is not None:
                 try:
-                    unit = u.Unit(internal_flux_unit)
+                    unit = parse_unit_text(internal_flux_unit)
                 except Exception as e:
                     logger.warning(
                         "Invalid zp_flux_unit '%s' retained for photcal reconcile: %s",
@@ -142,7 +142,7 @@ class ZeroPoint:
             m_unit = u.mag
             if zp_mag_unit:
                 try:
-                    m_unit = u.Unit(zp_mag_unit)
+                    m_unit = parse_unit_text(zp_mag_unit)
                 except Exception as e:
                     logger.warning(
                         "Invalid zp_mag_unit '%s' retained for photcal reconcile: %s",
