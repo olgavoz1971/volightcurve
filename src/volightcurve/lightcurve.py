@@ -203,6 +203,8 @@ class VOLightCurve:
         self.param_timesys_ref: dict[str, str | None] = {}
         self.coosys = None
         self.photdms = {}  # maps column_name -> PhotDM instance
+        # PhotCal links the file declares in disagreement (votable_reader._extract_photdm_links)
+        self.photdm_link_conflicts: list[dict] = []
         self.votable_description: str | None = None  # VOTABLE-level DESCRIPTION
         self.infos: list[dict] = []  # INFO elements as the file declared them
         self._table_id = table_id
@@ -281,6 +283,7 @@ class VOLightCurve:
         instance.param_timesys_ref = {}
         instance.coosys = None
         instance.photdms = {}
+        instance.photdm_link_conflicts = []
         instance.votable_description = None
         instance.infos = []
         instance._table_id = None
@@ -471,6 +474,87 @@ class VOLightCurve:
         return photdm.photcal.conversion_problems(
             flux_unit=unit, flux_column_has_no_unit=unit is None
         )
+
+    def calibration_problems(self) -> dict[str, list[str]]:
+        """Checks every declared calibration link of the product. Never raises on data.
+
+        The check a provider (or an agent) calls on purpose before shipping a light
+        curve. It reads what is declared and repairs nothing; reading a file never runs
+        it. For every column named in ``photdms`` (each link from a column to a
+        ``PhotCal``) it reports:
+
+        - a link to a column that is not in the table (names must match exactly, as
+          every other call looks them up);
+        - a link to a column that is neither a flux or magnitude column nor the error
+          of one (by UCD);
+        - a link without a ``PhotCal``;
+        - everything ``conversion_problems`` reports for the column: missing zero
+          points, a zero-point unit that does not parse, a column without a unit, a
+          column unit not equivalent to the zero-point unit (``Jy`` and ``mJy`` are
+          equivalent). An error column is judged with the units of the kind it is
+          the error of.
+
+        It also reports the links the file declares in disagreement (read rules in
+        ``votable_reader._extract_photdm_links``):
+
+        - a column listed by two or more PhotCal GROUPs (``FIELDref``): it is linked
+          to none of them;
+        - a column listed by a GROUP whose ``FIELD/@ref`` names another PhotCal
+          GROUP: the listing GROUP is used.
+
+        A flux or magnitude column without any calibration is not reported:
+        uncalibrated photometry is allowed.
+
+        Returns:
+            dict[str, list[str]]: Column name (as linked) to its problems, one sentence
+                each; only columns with problems. Empty when every link can be used.
+        """
+        flux_like = set(self.get_flux_colnames()) | set(self.get_flux_error_colnames())
+        mag_like = set(self.get_mag_colnames()) | set(self.get_mag_error_colnames())
+        findings: dict[str, list[str]] = {}
+        for column, photdm in self.photdms.items():
+            if column not in self.table.colnames:
+                same_but_case = [name for name in self.table.colnames if name.lower() == str(column).lower()]
+                hint = f" (the table has {same_but_case[0]!r}; names must match exactly)" if same_but_case else ""
+                findings[column] = [
+                    f"A calibration is linked to column {column!r}, which is not in the table{hint}."
+                ]
+                continue
+            if photdm is None or photdm.photcal is None:
+                findings[column] = [f"Column {column!r} is linked to no photometric calibration (photcal)."]
+                continue
+            unit = self.table[column].unit
+            if column in mag_like:
+                problems = photdm.photcal.conversion_problems(
+                    mag_unit=unit, mag_column_has_no_unit=unit is None
+                )
+            elif column in flux_like:
+                problems = photdm.photcal.conversion_problems(
+                    flux_unit=unit, flux_column_has_no_unit=unit is None
+                )
+            else:
+                ucd = (self.table[column].info.meta or {}).get("ucd")
+                problems = [
+                    f"Column {column!r} has a calibration but is not a flux or magnitude "
+                    f"column, nor the error of one (UCD {ucd!r})."
+                ]
+            if problems:
+                findings[column] = problems
+        for conflict in getattr(self, "photdm_link_conflicts", None) or []:
+            column = conflict["column"]
+            groups = ", ".join(repr(gid) if gid else "(GROUP without ID)" for gid in conflict["listed_by"])
+            if conflict["kind"] == "several_groups":
+                message = (
+                    f"Column {column!r} is listed by several PhotCal GROUPs ({groups}); "
+                    "no calibration is linked to it."
+                )
+            else:
+                message = (
+                    f"Column {column!r} is listed by PhotCal GROUP {groups} (used), but its "
+                    f"FIELD ref points to PhotCal GROUP {conflict['ref']!r} (not used)."
+                )
+            findings.setdefault(column, []).append(message)
+        return findings
 
     def time_problems(self) -> list[str]:
         """Lists what is missing in the time description. Never raises on data.

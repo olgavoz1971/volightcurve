@@ -213,6 +213,7 @@ The package has two parts, and it keeps them apart.
 | Is the time description complete? | ``volc.time_problems()`` (lists what is missing; never raises) |
 | I need flux from magnitudes, or magnitudes from flux | ``volc.add_flux_column_from_mag(col)`` / ``volc.add_mag_column_from_flux(col)``, or ``PhotCal.mag_to_flux`` / ``flux_to_mag`` for a bare array |
 | Can this column be converted? Are the units fine? | ``volc.conversion_problems(col)``, ``volc.check_units()``; a failed conversion raises ``PhotCalError`` or ``UnitsError`` with the reason |
+| I ship a light curve (provider, agent): is every calibration link usable? | ``volc.calibration_problems()`` (call it on purpose before shipping; every column linked to a ``PhotCal`` must exist, be flux, magnitude or their error, and have a unit equivalent to the zero point; never raises, repairs nothing; empty means usable) |
 | I have a table and an explicit calibration | ``assemble_volightcurve(table, timeorigin=..., zp_flux=..., ...)`` (explicit calibration arguments); to attach several calibrations, build ``PhotDM`` objects (``PhotCal``, ``PhotometryFilter``) and use ``write_vo_lightcurve(..., photdms=...)`` |
 | I want to save the product | ``write_lightcurve(volc, "votable_binary", destination=path)`` (the format is chosen only there) |
 | I want a VOTable straight from an Astropy table | ``write_vo_lightcurve(output, table, table_name, photdms=..., ...)`` (low level; ``write_lightcurve`` is the usual way) |

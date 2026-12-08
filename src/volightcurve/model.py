@@ -241,10 +241,20 @@ class PhotCal:
         zp = self.zero_point
         zp_flux = None if zp._zp_flux is None else zp._zp_flux.value
         zp_mag = None if zp._zp_mag is None else zp._zp_mag.value
+        # Judge the unit the conversion uses: the one the zero-point value carries, not
+        # its text parsed again (a reader parses the text in the file's own syntax).
+        zp_flux_unit = zp._zp_flux_unit_text
+        if (
+            zp_flux_unit is not None
+            and not zp._zp_flux_unit_unparsed
+            and zp._zp_flux is not None
+            and zp._zp_flux.unit != u.dimensionless_unscaled
+        ):
+            zp_flux_unit = zp._zp_flux.unit
         return inspect_conversion_photcal(
             zp_flux=zp_flux,
             zp_mag=zp_mag,
-            zp_flux_unit=zp._zp_flux_unit_text,
+            zp_flux_unit=zp_flux_unit,
             zp_mag_unit=zp._zp_mag_unit_text,
             flux_unit=flux_unit,
             mag_unit=mag_unit,

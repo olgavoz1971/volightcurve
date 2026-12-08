@@ -29,7 +29,7 @@ def _apply_gavo_votable_metadata(volc_instance, gavo_tree) -> None:
     volc_instance.param_timesys_ref = ts_meta.param_refs
     volc_instance.timesys = ts_meta.default_timesys
     volc_instance.coosys = extract_coosys(gavo_tree)
-    volc_instance.photdms = extract_photdm(gavo_tree)
+    volc_instance.photdms, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree)
 
 
 def _normalize_photdm_column_key(name: str) -> str:
@@ -44,17 +44,32 @@ def _normalize_photdm_column_key(name: str) -> str:
     return str(name).strip().lower()
 
 
-def _link_photdm_field_refs(tree, photcal_groups: dict[str, PhotDM], dm_map: dict[str, PhotDM]) -> None:
-    """Links ``photcal`` GROUP instances to TABLE fields via ``FIELD/@ref``.
+def _link_photdm_field_refs(
+    tree,
+    photcal_groups: dict[str, PhotDM],
+    dm_map: dict[str, PhotDM],
+    *,
+    listed: dict[str, list] | None = None,
+    conflicts: list[dict] | None = None,
+) -> None:
+    """Links ``photcal`` GROUP instances to TABLE fields via ``FIELD/@ref`` (column side).
 
-    Gaia and other archives attach ``FIELD/@ref`` to a ``photcal`` GROUP ``@ID``
-    instead of embedding ``FIELDref`` inside the GROUP (UPJS/DaCHS style).
+    The IVOA Note "Time Series: Annotation of light curves in VOTable" 0.1, section
+    3.1, asks for this link (FIELD ``ref`` to the PHOTCAL GROUP ``ID``); Gaia DR3 ARI
+    epoch photometry uses it. The GROUP-side link (``FIELDref`` inside the GROUP) is
+    the one VOTable 1.5 section 4.9 and PhotDM 1.1 appendix D.2 describe; it wins:
+    a column listed by a GROUP keeps that GROUP. When its ``ref`` names another
+    PhotCal GROUP, the disagreement is recorded in ``conflicts`` and nothing changes.
 
     Args:
         tree: GAVO stanxml root from ``votparse.parse``.
         photcal_groups (dict): ``photcal`` GROUP ``ID`` to ``PhotDM`` instances.
         dm_map (dict): Target mapping mutated in place (column name → ``PhotDM``).
+        listed (dict, optional): Column key to the ``(group ID, PhotDM)`` pairs of the
+            GROUPs that list it by ``FIELDref``.
+        conflicts (list, optional): Receives one record per disagreement.
     """
+    listed = listed or {}
 
     def walk(node, text, attrs, childIter):
         if node.name_ == "TABLE":
@@ -69,6 +84,16 @@ def _link_photdm_field_refs(tree, photcal_groups: dict[str, PhotDM], dm_map: dic
                 if photdm is None:
                     continue
                 key = _normalize_photdm_column_key(field_name)
+                claims = listed.get(key)
+                if claims:
+                    if conflicts is not None and all(photdm is not claimed for _gid, claimed in claims):
+                        conflicts.append({
+                            "column": key,
+                            "kind": "ref_disagrees",
+                            "listed_by": [gid for gid, _claimed in claims],
+                            "ref": str(group_ref),
+                        })
+                    continue
                 dm_map.setdefault(key, photdm)
             return
         for child in childIter:
@@ -76,6 +101,50 @@ def _link_photdm_field_refs(tree, photcal_groups: dict[str, PhotDM], dm_map: dic
                 child.apply(walk)
 
     tree.apply(walk)
+
+
+def _declared_unit_syntax(tree) -> str | None:
+    """Returns the unit syntax a VOTable declares through its version.
+
+    VOTable 1.4 and later write units in VOUnit; earlier versions in the CDS syntax.
+    Astropy parses the columns of the same file by this rule, so a zero point parsed
+    by it is the same unit as the columns it calibrates.
+
+    Args:
+        tree: GAVO ``VOTABLE`` root node.
+
+    Returns:
+        str or None: ``"vounit"`` or ``"cds"``; ``None`` when the version is not
+            readable (the node is not a ``VOTABLE`` root, or the version is malformed).
+    """
+    version = getattr(tree, "version", None)
+    try:
+        major_minor = tuple(int(part) for part in str(version).split(".")[:2])
+    except ValueError:
+        return None
+    return "vounit" if major_minor >= (1, 4) else "cds"
+
+
+def _parse_declared_unit(text: str | None, syntax: str | None):
+    """Parses a unit text once, in the syntax the file declares.
+
+    Args:
+        text (str, optional): Unit text as written in the file (internal form).
+        syntax (str, optional): ``"vounit"`` or ``"cds"``.
+
+    Returns:
+        astropy.units.UnitBase or None: The unit; ``None`` when there is no text or
+            syntax, or the text does not parse in that syntax.
+    """
+    if text is None or syntax is None:
+        return None
+    import astropy.units as u
+
+    try:
+        unit = u.Unit(text, format=syntax, parse_strict="silent")
+    except (ValueError, TypeError):
+        return None
+    return None if isinstance(unit, u.UnrecognizedUnit) else unit
 
 
 def _declared_float(value) -> float | None:
@@ -116,6 +185,21 @@ def _declared_text(value) -> str | None:
 def extract_photdm(tree):
     """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata.
 
+    Returns the links only; see ``_extract_photdm_links`` for the rules and for
+    the disagreements it records.
+
+    Args:
+        tree: The GAVO VOTable tree node/element to parse.
+
+    Returns:
+        dict: A mapping of target column references (strings) to PhotDM instances.
+    """
+    return _extract_photdm_links(tree)[0]
+
+
+def _extract_photdm_links(tree):
+    """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata, with link conflicts.
+
     Traverses a GAVO-parsed VOTable tree and resolves photometric calibration
     groups linked to photometry columns. Handles inline ``PARAM`` entries and
     ``PARAMref`` indirection (the pattern used by modern VO publishers such as
@@ -123,11 +207,33 @@ def extract_photdm(tree):
     ``@ID`` values (Gaia DR3 ARI epoch photometry). The GROUP's ``DESCRIPTION``
     becomes ``PhotCal.description``.
 
+    Rules (the documents disagree on the link; PhotDM 1.1 and VOTable 1.5 are
+    followed):
+
+    - A GROUP is a PhotCal GROUP when its ``name`` is ``photcal`` in any case. The
+      Note "Time Series: Annotation of light curves in VOTable" 0.1, section 3.1,
+      says ``PHOTCAL`` (Gaia DR4 writes that); this package writes ``photcal``.
+    - Every ``FIELDref`` of the GROUP links its column (VOTable 1.5 section 4.9:
+      "the GROUP designates its member fields via FIELDref elements"; PhotDM 1.1
+      appendix D.2). A ``FIELDref`` names a FIELD ``ID``; the column is that FIELD's
+      ``name`` when the ID is found, else the reference as written.
+    - A column no GROUP lists is linked through its ``FIELD/@ref`` (the Note's rule).
+    - A column listed by two or more PhotCal GROUPs is linked to none; recorded.
+    - A column listed by a GROUP whose ``ref`` names another PhotCal GROUP keeps the
+      listing GROUP; recorded.
+
+    The records are facts about the file, reported by
+    ``VOLightCurve.calibration_problems``; nothing is repaired here.
+
     Args:
         tree: The GAVO VOTable tree node/element to parse.
 
     Returns:
-        dict: A mapping of target column references (strings) to PhotDM instances.
+        tuple: ``(links, conflicts)``. ``links`` maps column keys (lower case) to
+            PhotDM instances; ``conflicts`` is a list of dicts with ``column``,
+            ``kind`` (``"several_groups"`` or ``"ref_disagrees"``), ``listed_by``
+            (GROUP IDs, ``None`` for a GROUP without one) and, for
+            ``"ref_disagrees"``, ``ref``.
     """
     id_map = {}
 
@@ -140,9 +246,17 @@ def extract_photdm(tree):
                 child.apply(map_ids)
 
     tree.apply(map_ids)
+    unit_syntax = _declared_unit_syntax(tree)
 
     dm_map = {}
     photcal_groups: dict[str, PhotDM] = {}
+    listed: dict[str, list] = {}  # column key -> [(group ID, PhotDM)] from FIELDrefs
+    conflicts: list[dict] = []
+
+    def column_of_fieldref(ref) -> str:
+        target = id_map.get(ref)
+        name = getattr(target, "name", None) if getattr(target, "name_", None) == "FIELD" else None
+        return _normalize_photdm_column_key(name or ref)
 
     UT_FLUX = "photDM:PhotCal.zeroPoint.flux.value"
     # PhotDM 1.1 attribute name; the older spelling ``...referenceMagnitude.value`` that
@@ -155,7 +269,7 @@ def extract_photdm(tree):
     UT_FILTER_SPEC = "photDM:PhotometryFilter.spectralLocation.value"
 
     def process_group(node, text, attrs, childIter):
-        if node.name_ == "GROUP" and getattr(node, "name", None) == "photcal":
+        if node.name_ == "GROUP" and str(getattr(node, "name", None) or "").strip().lower() == "photcal":
             cal_params = {}
             filter_params = {
                 "filter_id": None,
@@ -163,7 +277,7 @@ def extract_photdm(tree):
                 "spectral_location": None,
                 "spectral_location_unit": None,
             }
-            target_col = None
+            target_cols = []
             description = None
             group_id = getattr(node, "id", None) or getattr(node, "ID", None)
             for child in childIter:
@@ -175,7 +289,9 @@ def extract_photdm(tree):
                 elif child.name_ == "PARAMref":
                     target_param = id_map.get(getattr(child, "ref", None))
                 elif child.name_ == "FIELDref":
-                    target_col = getattr(child, "ref", None)
+                    ref = getattr(child, "ref", None)
+                    if ref:
+                        target_cols.append(ref)
                 elif child.name_ == "DESCRIPTION":
                     description = _clean_text(getattr(child, "text_", None))
 
@@ -185,10 +301,13 @@ def extract_photdm(tree):
                     if ut == UT_FLUX.lower():
                         value = _declared_float(target_param.value)
                         if value is not None:
-                            cal_params["zp_flux"] = value
-                            cal_params["zp_flux_unit"] = to_internal(
-                                getattr(target_param, "unit", None)
-                            )
+                            unit_text = to_internal(getattr(target_param, "unit", None))
+                            # Parsed once, in the file's declared syntax, and attached to
+                            # the value; the text is kept verbatim. Text that does not
+                            # parse in that syntax is passed on as before.
+                            unit = _parse_declared_unit(unit_text, unit_syntax)
+                            cal_params["zp_flux"] = value if unit is None else value * unit
+                            cal_params["zp_flux_unit"] = unit_text
                     elif ut in (UT_MAG.lower(), UT_MAG_LEGACY.lower()):
                         value = _declared_float(target_param.value)
                         if value is not None:
@@ -220,16 +339,27 @@ def extract_photdm(tree):
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
             if group_id:
                 photcal_groups[str(group_id)] = photdm
-            if target_col:
-                dm_map[_normalize_photdm_column_key(target_col)] = photdm
+            for ref in target_cols:
+                claims = listed.setdefault(column_of_fieldref(ref), [])
+                if all(photdm is not claimed for _gid, claimed in claims):
+                    claims.append((str(group_id) if group_id else None, photdm))
 
         for child in childIter:
             if hasattr(child, "apply"):
                 child.apply(process_group)
 
     tree.apply(process_group)
-    _link_photdm_field_refs(tree, photcal_groups, dm_map)
-    return dm_map
+    for key, claims in listed.items():
+        if len(claims) == 1:
+            dm_map[key] = claims[0][1]
+        else:
+            conflicts.append({
+                "column": key,
+                "kind": "several_groups",
+                "listed_by": [gid for gid, _claimed in claims],
+            })
+    _link_photdm_field_refs(tree, photcal_groups, dm_map, listed=listed, conflicts=conflicts)
+    return dm_map, conflicts
 
 
 def _list_votable_table_ids(payload: bytes) -> list[str | int]:

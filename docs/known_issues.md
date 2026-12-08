@@ -5,6 +5,9 @@ Each entry: where, what happens, effect, suggested fix, how to reproduce.
 
 ## 1. A PhotCal GROUP named `PHOTCAL` is not recognised
 
+**Status (2026-12-08): fixed, together with issue 2.** See "Rules for reading
+PhotCal GROUPs" below issue 2.
+
 Found 2026-12-07 with Gaia DR4 `EPOCH_PHOTOMETRY_CCD` products (Gaia
 Archive data server, `source_id` 30343944744320 and 4295806720), while
 building the `gaia_dr4_experimental` provider of `lc_discovery`.
@@ -64,6 +67,8 @@ https://gea.esac.esa.int/data-server/data?ID=Gaia+DR4+4295806720&RETRIEVAL_TYPE=
 
 ## 2. Only the last `FIELDref` of a PhotCal GROUP is linked
 
+**Status (2026-12-08): fixed, together with issue 1.**
+
 **Where:** same function, lines 175-176 and 219-220:
 
 ```python
@@ -85,6 +90,45 @@ DR4 GROUP above references ten fields (`af_flux`, `af_flux_error`,
 same PhotDM. Whether a PhotDM should be attached to a non-photometric field
 the archive lists (time, signal-to-noise) is a separate decision.
 
+### Rules for reading PhotCal GROUPs (issues 1 and 2)
+
+The documents disagree on how a column is linked to its calibration:
+
+| Document | Link | GROUP name |
+|---|---|---|
+| VOTable Format Definition 1.5, IVOA Recommendation 2025-01-16, section 4.9 (https://www.ivoa.net/documents/VOTable/20250116/REC-VOTable-1.5.html): "The FIELDs are always defined outside any group, and the GROUP designates its member fields via FIELDref elements." | `FIELDref` inside the GROUP | not specified |
+| IVOA Photometry Data Model 1.1, IVOA Recommendation 2022-11-01, appendix D.2, listing 2 (https://www.ivoa.net/documents/PHOTDM/20221101/REC-PhotDM-1.1-20221101.pdf); an example, the appendix says "Various ways have been proposed and used" | `FIELDref` inside the GROUP (magnitude and its error) | not specified |
+| Time Series: Annotation of light curves in VOTable 0.1, IVOA Note (landing page dated 2023-11-22, PDF title page 2020-05-05), section 3.1 (https://www.ivoa.net/documents/Notes/LightCurveTimeSeries/20231122/TimeSeries.pdf): "FIELDs (and possibly PARAMs) MUST reference the group using the VOTable ref attribute." | `FIELD/@ref` to the GROUP `ID` | "MUST be set to PHOTCAL" |
+
+None of them says what a reader does when the two links disagree, or when a
+column is listed by two GROUPs. The Note is treated as partly outdated and
+followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
+`votable_reader._extract_photdm_links` reads:
+
+1. A GROUP is a PhotCal GROUP when its `name` is `photcal` in any case
+   (`PHOTCAL` as the Note and Gaia DR4 write it; `photcal` as this package
+   writes it). The utype is not used.
+2. Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD
+   `ID`; the column is that FIELD's `name` when the ID is found.
+3. A column no GROUP lists is linked through its `FIELD/@ref` (the Note's form;
+   Gaia DR3 ARI).
+4. A column listed by two or more PhotCal GROUPs is linked to none.
+5. A column listed by one GROUP whose `FIELD/@ref` names another PhotCal GROUP
+   keeps the listing GROUP (rule 2 wins).
+
+Cases 4 and 5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
+by `VOLightCurve.calibration_problems()`; nothing else changes. Both links
+naming the same GROUP (what this package writes) is not a conflict.
+
+Every column a GROUP lists is linked, also time, signal-to-noise and count
+columns; `calibration_problems()` reports those links ("not a flux or
+magnitude column"). On a Gaia DR4 file read as delivered it also reports, for
+the flux columns, the Jy zero point against `'electron'.s**-1` columns, and for
+every photometry column the missing reference magnitude: the file declares
+none. Tests: `tests/test_photcal_group_links.py`.
+
+This package still writes `name="photcal"`, against the Note's `PHOTCAL`.
+
 ## 3. Masked integer column fails in binary output (lower priority)
 
 **Where:** `write_vo_lightcurve(..., binary=True)` (the default).
@@ -102,6 +146,17 @@ writing binary.
 ## 4. A VOUnit zero-point unit with a quoted unit is rejected
 
 Found 2026-12-07 with the same Gaia DR4 products.
+
+**Status (2026-12-08): fixed for VOTables read from a file; still open for a
+`PhotCal` built in Python from a string.** The VOTable reader now parses the
+`zeroPointFlux` unit once, in the unit syntax the file declares (VOUnit for
+VOTable 1.4 and later, CDS before; the rule Astropy applies to the columns of
+the same file), attaches it to the value and keeps the text verbatim. Text that
+does not parse in that syntax takes the previous path (generic syntax). The
+conversion check judges the unit attached to the value. Tests:
+`tests/test_zero_point_unit_declared_syntax.py`. `PhotCal(zp_flux_unit="'electron'.s**-1")`
+still parses the string in the generic syntax and keeps it as invalid; the text
+is still written out verbatim. See also issue 5, which limits the fix.
 
 **What happens:** `PhotCal(zp_flux=1.0, zp_flux_unit="'electron'.s**-1", ...)`
 (the VOUnit text Gaia uses for its flux columns) is kept as invalid:
@@ -126,3 +181,48 @@ format), e.g. through `vo_unit_codec.to_internal`.
 from volightcurve import PhotCal
 print(PhotCal(zp_flux=1.0, zp_flux_unit="'electron'.s**-1", zp_mag=25.6237, mag_sys="Vega").zp_flux)
 ```
+
+## 5. Astropy: an unquoted `electron` blocks the quoted `'electron'` for the whole process
+
+Found 2026-12-08 (Astropy 6.1.7, the newest release for Python 3.10; Astropy
+8.0.3 needs Python 3.11 or later and is not checked yet).
+
+**Where:** Astropy, `astropy/units/format/vounit.py`, `VOUnit._def_custom_unit`.
+VOUnit allows units outside its table. Astropy defines each one the first time
+it meets it, in one registry for the whole process (`VOUnit._custom_units`):
+an unquoted `electron` (TESS writes `electron.s-1`; `electron / s` also parses
+as VOUnit) is defined under the name `electron` only; a quoted `'electron'`
+(Gaia DR4 writes `'electron'.s**-1`) is defined under both `electron` and
+`'electron'`. Once the unquoted one exists, the quoted one cannot be defined:
+
+```python
+import astropy.units as u
+u.Unit("electron / s", format="vounit")       # defines 'electron'
+u.Unit("'electron'.s**-1", format="vounit")   # ValueError: Object with name 'electron'
+                                              # already exists in given namespace
+```
+
+With `parse_strict="silent"` (how Astropy reads VOTable units) the second gives
+`UnrecognizedUnit`. The other order works.
+
+**Effect:** whether a Gaia DR4 flux column and its zero point are usable depends
+on what the process read before. In a fresh process for each order (2026-12-08):
+
+| Read order in one process | Gaia DR4 conversion |
+|---|---|
+| Gaia only | works |
+| Gaia, then a TESS-style file | works (both) |
+| TESS-style file, then Gaia | fails: the zero point does not parse |
+
+The same clash happens inside one file that writes both spellings (a zero point
+`electron / s` next to columns `'electron'.s**-1`): its flux columns become
+`UnrecognizedUnit` and conversion reports the units as not equivalent.
+`calibration_problems()` reports such a file.
+
+**Not worked around here:** avoiding it would mean changing Astropy's global unit
+registry behind the reader, a repair the strict core does not do. To do: check
+a newer Astropy (needs Python 3.11 or later) and, if still present, report it
+to Astropy.
+
+**Reproduce:** the two lines above, in a fresh Python process.
+
