@@ -184,45 +184,82 @@ print(PhotCal(zp_flux=1.0, zp_flux_unit="'electron'.s**-1", zp_mag=25.6237, mag_
 
 ## 5. Astropy: an unquoted `electron` blocks the quoted `'electron'` for the whole process
 
-Found 2026-12-08 (Astropy 6.1.7, the newest release for Python 3.10; Astropy
-8.0.3 needs Python 3.11 or later and is not checked yet).
+Found 2026-12-08 with Astropy 6.1.7 (the newest release for Python 3.10).
+Checked the same day with Astropy 8.0.3 (Python 3.11.13, a separate
+environment): still present.
 
 **Where:** Astropy, `astropy/units/format/vounit.py`, `VOUnit._def_custom_unit`.
-VOUnit allows units outside its table. Astropy defines each one the first time
-it meets it, in one registry for the whole process (`VOUnit._custom_units`):
-an unquoted `electron` (TESS writes `electron.s-1`; `electron / s` also parses
-as VOUnit) is defined under the name `electron` only; a quoted `'electron'`
-(Gaia DR4 writes `'electron'.s**-1`) is defined under both `electron` and
-`'electron'`. Once the unquoted one exists, the quoted one cannot be defined:
+VOUnit allows units outside its table (VOUnits 1.1, IVOA Recommendation
+2023-12-15, section 2.2: base symbols "may be put between single quotes";
+section 1.4: "The specification does not forbid 'unknown' units"). Astropy
+defines each such unit the first time it meets it, in one registry for the
+whole process (`VOUnit._custom_units`): an unquoted `electron` is defined under
+the name `electron` only; a quoted `'electron'` (Gaia DR4 writes
+`'electron'.s**-1`) under both `electron` and `'electron'`. Once the unquoted
+one exists, the quoted one cannot be defined:
 
 ```python
 import astropy.units as u
-u.Unit("electron / s", format="vounit")       # defines 'electron'
-u.Unit("'electron'.s**-1", format="vounit")   # ValueError: Object with name 'electron'
-                                              # already exists in given namespace
+u.Unit("electron.s-1", format="vounit", parse_strict="silent")  # defines 'electron'
+u.Unit("'electron'.s**-1", format="vounit")                      # ValueError
 ```
 
-With `parse_strict="silent"` (how Astropy reads VOTable units) the second gives
-`UnrecognizedUnit`. The other order works.
+Astropy 6.1.7: "Object with name 'electron' already exists in given namespace".
+Astropy 8.0.3: "the namespace already uses the name 'electron'". With
+`parse_strict="silent"` (how Astropy reads VOTable units) the second line gives
+`UnrecognizedUnit`. The other order works in both versions.
+
+**Where an unquoted `electron` comes from** (checked 2026-12-08):
+
+- Astropy itself, writing a column whose unit is Astropy's `electron / s`
+  (`astropy.io.votable.from_table(...).to_xml()`); neither version quotes it:
+
+  | Astropy | VOTable 1.3 | VOTable 1.4 | VOTable 1.5 |
+  |---|---|---|---|
+  | 6.1.7 | `electron.s-1` | `electron.s-1` | not supported |
+  | 8.0.3 | `electron / s` | `electron / s` | `electron / s` |
+
+- This package's `write_vo_lightcurve` with such a column: `electron.s-1`
+  (Astropy 6.1.7) or `electron / s` (Astropy 8.0.3). Units VOUnit does not know
+  are left to Astropy (`votable_writer._force_vounits_on_wire`).
+- Lightkurve gives TESS and Kepler flux columns Astropy's `electron / s`
+  (lc_discovery's Kepler/K2 tests model them so; not re-checked on a FITS file
+  here), so a Lightkurve light curve written as above carries it.
+- Light curves issued by lc_discovery's TESS provider before 2026-10-23: its
+  electron unit was `"electron s-1"` (commit `eb68274`, 2026-10-10), then
+  `"s**-1"`, and since commit `3d72fcd` (2026-10-23) `"count/s"`.
+- This package's own tests (`tests/test_characterisation_current_behaviour.py`,
+  `tests/test_unsupported_unit_conversion.py`).
+
+No lc_discovery provider writes an unquoted `electron` today (all providers
+checked 2026-12-08).
 
 **Effect:** whether a Gaia DR4 flux column and its zero point are usable depends
-on what the process read before. In a fresh process for each order (2026-12-08):
+on what the process read before. Each order in a fresh process, Astropy 6.1.7
+and 8.0.3 alike (2026-12-08). The file with an unquoted `electron` was made for
+the test: a Gaia DR4 light curve issued by lc_discovery with `'electron'.s**-1`
+replaced by `electron.s-1`; it is not an archive product.
 
 | Read order in one process | Gaia DR4 conversion |
 |---|---|
 | Gaia only | works |
-| Gaia, then a TESS-style file | works (both) |
-| TESS-style file, then Gaia | fails: the zero point does not parse |
+| Gaia, then the file with unquoted `electron` | works (both) |
+| File with unquoted `electron`, then Gaia | fails: the zero point does not parse |
 
 The same clash happens inside one file that writes both spellings (a zero point
 `electron / s` next to columns `'electron'.s**-1`): its flux columns become
 `UnrecognizedUnit` and conversion reports the units as not equivalent.
 `calibration_problems()` reports such a file.
 
+**Astropy 8.0.3 also rejects an unquoted `electron` in strict VOUnit parsing**
+("Unit 'electron' not supported by the VOUnit standard"). Under 8.0.3 two tests
+of `tests/test_characterisation_current_behaviour.py`
+(`test_units_inspect_unit_string_reports_vounit_problems`,
+`test_units_check_units_of_a_curve_lists_only_findings`) fail: they expect
+`electron.s-1` to be accepted. Under 6.1.7 they pass.
+
 **Not worked around here:** avoiding it would mean changing Astropy's global unit
-registry behind the reader, a repair the strict core does not do. To do: check
-a newer Astropy (needs Python 3.11 or later) and, if still present, report it
-to Astropy.
+registry behind the reader, a repair the strict core does not do. To do: report
+it to Astropy.
 
 **Reproduce:** the two lines above, in a fresh Python process.
-
