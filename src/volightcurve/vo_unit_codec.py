@@ -121,6 +121,123 @@ def parse_unit_text(text: str) -> u.UnitBase:
         raise ValueError(f"{text!r} is not a valid unit: {vounit_error}") from vounit_error
 
 
+_PLAIN_UNIT_WORD_RE = re.compile(r"^[A-Za-z_]\w*$")
+
+
+def _vounit_standard_names():
+    """Returns the unit names of the VOUnit standard as Astropy knows them.
+
+    Read from ``astropy.units.format.VOUnit._units`` (private, present in Astropy 6.1.7
+    and 8.0.3). Custom units defined while parsing files are not in it.
+
+    Returns:
+        collections.abc.Container or None: The names; ``None`` when this Astropy has
+            no such table (nothing is quoted then, as before).
+    """
+    try:
+        from astropy.units.format import VOUnit
+
+        names = VOUnit._units
+    except (ImportError, AttributeError):
+        return None
+    return names if hasattr(names, "__contains__") else None
+
+
+def _vounit_base_text(base: u.UnitBase) -> tuple[str | None, bool]:
+    """Returns the VOUnit text of one base unit and whether it had to be quoted.
+
+    A base whose name is not a VOUnit standard unit, but which Astropy itself knows
+    (``electron``), is quoted (VOUnits 1.1, section 2.2). Astropy may write such a
+    base unquoted: a custom unit defined by an unquoted ``electron`` in a file, or,
+    in Astropy 8, its own electron once a custom unit of that name exists. Only a
+    plain word is quoted; other text is left as before (``%`` is left to Astropy,
+    an unknown word such as ``foo`` stays unquoted, as its zero-point text does).
+    The checks use the generic parser, which adds nothing to the VOUnit parser
+    (docs/known_issues.md, issue 5).
+
+    Args:
+        base (astropy.units.UnitBase): One base of a unit.
+
+    Returns:
+        tuple: ``(text, quoted)``; ``(None, False)`` when the base cannot be written.
+    """
+    try:
+        text = base.to_string("vounit")
+    except (ValueError, u.UnitsError):
+        text = None
+    if text is not None and text.startswith("'"):
+        return text, False
+    standard = _vounit_standard_names()
+    if standard is None or (text is not None and text in standard):
+        return text, False
+    word = base.to_string()
+    if _PLAIN_UNIT_WORD_RE.match(word):
+        try:
+            u.Unit(word)
+        except (ValueError, TypeError):
+            return text, False
+        return f"'{word}'", True
+    return text, False
+
+
+def quoted_vounit_text(unit: u.UnitBase) -> str | None:
+    """Returns VOUnit text for a unit with a base VOUnit does not know, quoting that base.
+
+    ``electron / s`` becomes ``'electron'.s**-1`` (the Gaia DR4 spelling). Used by the
+    writer for a FIELD and for the zero point of its PhotCal alike, so both carry the
+    same text.
+
+    Args:
+        unit (astropy.units.UnitBase): The unit to write.
+
+    Returns:
+        str or None: The quoted text; ``None`` when no base needs quoting, or the unit
+            has a scale factor or a non-integer power (left to Astropy, as before).
+    """
+    if isinstance(unit, u.UnrecognizedUnit):
+        return None
+    try:
+        bases, powers, scale = unit.bases, unit.powers, unit.scale
+    except AttributeError:
+        return None
+    parts = []
+    any_quoted = False
+    for base, power in zip(bases, powers):
+        text, quoted = _vounit_base_text(base)
+        if text is None:
+            return None
+        any_quoted = any_quoted or quoted
+        if power != int(power):
+            return None
+        parts.append(text if power == 1 else f"{text}**{int(power)}")
+    if not any_quoted or scale != 1 or not parts:
+        return None
+    return ".".join(parts)
+
+
+def quoted_vounit_text_from_text(text: str | None) -> str | None:
+    """Returns the quoted VOUnit form of unit text whose unit needs a quoted base.
+
+    The text is read in the generic Astropy syntax (``electron / s``, ``electron.s-1``
+    and ``electron s-1`` all read as Astropy's electron per second). Text that does not
+    read there, or whose unit needs no quoting, gives ``None``: the caller keeps it
+    as it is.
+
+    Args:
+        text (str, optional): Unit text.
+
+    Returns:
+        str or None: The quoted text, or ``None``.
+    """
+    if text is None or not str(text).strip():
+        return None
+    try:
+        unit = u.Unit(str(text).strip())
+    except (ValueError, TypeError):
+        return None
+    return quoted_vounit_text(unit)
+
+
 def to_wire(internal: str | None) -> str:
     """Maps internal storage to the VOTable ``unit`` attribute string.
 

@@ -235,9 +235,10 @@ Astropy 8.0.3: "the namespace already uses the name 'electron'". With
   | 6.1.7 | `electron.s-1` | `electron.s-1` | not supported |
   | 8.0.3 | `electron / s` | `electron / s` | `electron / s` |
 
-- This package's `write_vo_lightcurve` with such a column: `electron.s-1`
-  (Astropy 6.1.7) or `electron / s` (Astropy 8.0.3). Units VOUnit does not know
-  are left to Astropy (`votable_writer._force_vounits_on_wire`).
+- This package's `write_vo_lightcurve` with such a column, before 2026-12-09:
+  `electron.s-1` (Astropy 6.1.7) or `electron / s` (Astropy 8.0.3), with the
+  zero point as its text was given. It now writes `'electron'.s**-1` (see
+  "This package's writer" below).
 - Lightkurve gives TESS and Kepler flux columns Astropy's `electron / s`
   (lc_discovery's Kepler/K2 tests model them so; not re-checked on a FITS file
   here), so a Lightkurve light curve written as above carries it.
@@ -245,7 +246,9 @@ Astropy 8.0.3: "the namespace already uses the name 'electron'". With
   electron unit was `"electron s-1"` (commit `eb68274`, 2026-10-10), then
   `"s**-1"`, and since commit `3d72fcd` (2026-10-23) `"count/s"`.
 - This package's own tests (`tests/test_characterisation_current_behaviour.py`,
-  `tests/test_unsupported_unit_conversion.py`).
+  `tests/test_unsupported_unit_conversion.py`), which read or parse an unquoted
+  `electron` on purpose. Tests that read a quoted `electron` run it in a fresh
+  process.
 
 No lc_discovery provider writes an unquoted `electron` today (all providers
 checked 2026-12-08).
@@ -273,6 +276,26 @@ of `tests/test_characterisation_current_behaviour.py`
 (`test_units_inspect_unit_string_reports_vounit_problems`,
 `test_units_check_units_of_a_curve_lists_only_findings`) fail: they expect
 `electron.s-1` to be accepted. Under 6.1.7 they pass.
+
+**This package's writer** (since 2026-12-09) quotes a base unit that is not in
+the VOUnits table but that Astropy knows by name, such as `electron`
+(VOUnits 1.1, section 2.2): `electron / s`, `electron.s-1` and `electron s-1`
+are written as `'electron'.s**-1`, the Gaia DR4 spelling. The column units
+(`votable_writer._force_vounits_on_wire`) and the zeroPointFlux PARAM (written
+from text) go through the same rule (`vo_unit_codec.quoted_vounit_text` and
+`quoted_vounit_text_from_text`), so a column and its zero point keep the same
+text. An old file with unquoted `electron.s-1`, read and written again, comes
+out quoted on both. Not changed: units in the VOUnits table (`count.s**-1`,
+`Jy`); text Astropy does not read (`e-/s`, an unknown word such as `foo`); a
+unit with a scale factor or a non-integer power; `%`. Whether a name is in the
+VOUnits table is read from `astropy.units.format.VOUnit._units` (private, present
+in Astropy 6.1.7 and 8.0.3); without it nothing is quoted, as before. Tests:
+`tests/test_writer_quotes_unknown_units.py`.
+
+The trade-off: files this package writes now agree with Gaia DR4 and clash with
+old files carrying an unquoted `electron`, when both are read in one process
+(the order in the table above decides). Before, they agreed with the old files
+and clashed with Gaia DR4.
 
 **Not worked around here:** avoiding it would mean changing Astropy's global unit
 registry behind the reader, a repair the strict core does not do. To do: report

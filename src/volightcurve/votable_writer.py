@@ -7,6 +7,8 @@ import astropy.units as u
 from astropy.table import Table
 
 from volightcurve.vo_unit_codec import (
+    quoted_vounit_text,
+    quoted_vounit_text_from_text,
     rewrite_astropy_empty_unit_attributes,
     to_internal,
     to_wire,
@@ -50,7 +52,15 @@ def _force_vounits_on_wire(vot_file) -> None:
     Each recognised unit is therefore replaced
     by an unrecognised-unit object that carries its VOUnits text, which Astropy
     writes as given. Unrecognised units already carry their own text and are kept.
-    A unit that VOUnits cannot express is left to Astropy.
+
+    A unit with a base that VOUnits does not know, such as ``electron``, is written
+    with that base quoted (VOUnits 1.1, section 2.2): ``'electron'.s**-1``. This is
+    not part of the workaround and stays when it is removed. It applies to unit text
+    as well (the zeroPointFlux PARAM carries text), so a column and its zero point
+    given as ``electron / s`` and ``electron s-1`` are both written as
+    ``'electron'.s**-1``. Astropy writes an unquoted ``electron``, which makes it
+    refuse the quoted one for the rest of the process (docs/known_issues.md,
+    issue 5). Any other unit that VOUnits cannot express is left to Astropy.
     Dimensionless units are left to ``rewrite_astropy_empty_unit_attributes``.
 
     Args:
@@ -58,9 +68,18 @@ def _force_vounits_on_wire(vot_file) -> None:
     """
     for element in vot_file.iter_fields_and_params():
         unit = element.unit
-        if unit is None or isinstance(unit, u.UnrecognizedUnit):
+        if unit is None:
+            continue
+        if isinstance(unit, u.UnrecognizedUnit):
+            quoted = quoted_vounit_text_from_text(str(unit))
+            if quoted is not None:
+                element._unit = u.UnrecognizedUnit(quoted)
             continue
         if unit == u.dimensionless_unscaled:
+            continue
+        quoted = quoted_vounit_text(unit)
+        if quoted is not None:
+            element._unit = u.UnrecognizedUnit(quoted)
             continue
         try:
             text = unit.to_string("vounit")
@@ -200,8 +219,10 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
         param = Param(vot_file, **kwargs)
         if unit is not None:
             # Keep the declared text; old Astropy (before 8.0, which needs Python 3.11)
-            # would re-spell it in CDS on writing. See _force_vounits_on_wire.
-            param._unit = u.UnrecognizedUnit(unit)
+            # would re-spell it in CDS on writing. See _force_vounits_on_wire, which
+            # does not reach these PARAMs: a base VOUnits does not know is quoted here,
+            # as it is on the columns (electron s-1 -> 'electron'.s**-1).
+            param._unit = u.UnrecognizedUnit(quoted_vounit_text_from_text(unit) or unit)
         param.utype = utype
         param.ucd = ucd
         if description:
