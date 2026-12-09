@@ -29,7 +29,7 @@ columns and zero points no longer parse, whatever is read afterwards
 
 `read_lightcurve` therefore corrects such units **before Astropy reads any unit**
 (on by default, `correct_units=True`): a unit Astropy knows but VOUnits does not
-(`electron`, `DN`, `mgy`, ...) is quoted, as VOUnits 1.1 (section 2.2) writes it.
+(`electron`, `DN`, `mgy`, ...) is quoted, as VOUnits 1.1 (section 2.11) permits.
 Every change is recorded (`VOLightCurve.unit_corrections`) and reported by
 `calibration_problems()`; a file written again carries the quoted form. Module:
 `volightcurve.unit_correction`.

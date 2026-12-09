@@ -1,6 +1,6 @@
 """The writer quotes a unit that VOUnits does not know, on the columns and the zero point alike.
 
-VOUnits 1.1 (section 2.2) writes a unit outside its table in quotes: ``'electron'.s**-1``,
+VOUnits 1.1 (section 2.11) permits a unit outside its table in quotes: ``'electron'.s**-1``,
 the spelling Gaia DR4 uses. Astropy writes an unquoted ``electron``, which makes it refuse
 the quoted one for the rest of the process (docs/known_issues.md, issue 5). The column and
 the zeroPointFlux PARAM are rewritten by the same rule, so they keep the same text.

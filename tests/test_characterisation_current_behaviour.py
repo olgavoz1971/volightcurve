@@ -472,7 +472,7 @@ def test_units_old_empty_unit_attribute_is_read_as_dimensionless():
 def test_units_round_trip_of_dimensionless_and_electron_per_second():
     """Step 3: ``1`` survives a write and read; ``electron.s-1`` comes back quoted.
 
-    VOUnits has no electron, so the writer quotes it (VOUnits 1.1, section 2.2), on the
+    VOUnits has no electron, so the writer quotes it (VOUnits 1.1, section 2.11), on the
     zero point as on the columns.
     """
     for unit, expected in ((None, None), ("electron.s-1", "'electron'.s**-1")):

@@ -54,7 +54,7 @@ def _force_vounits_on_wire(vot_file) -> None:
     writes as given. Unrecognised units already carry their own text and are kept.
 
     A unit with a base that VOUnits does not know, such as ``electron``, is written
-    with that base quoted (VOUnits 1.1, section 2.2): ``'electron'.s**-1``. This is
+    with that base quoted (VOUnits 1.1, section 2.11): ``'electron'.s**-1``. This is
     not part of the workaround and stays when it is removed. It applies to unit text
     as well (the zeroPointFlux PARAM carries text), so a column and its zero point
     given as ``electron / s`` and ``electron s-1`` are both written as

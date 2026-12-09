@@ -9,7 +9,7 @@ corrected first.
 
 **What is corrected.** In the ``unit`` attribute of every FIELD and PARAM, a unit that
 Astropy knows by name but that the VOUnits table does not hold is quoted, as VOUnits 1.1
-(IVOA Recommendation 2023-12-15, section 2.2) writes such units: ``electron.s-1``,
+(IVOA Recommendation 2023-12-15, section 2.11) permits for such units: ``electron.s-1``,
 ``electron/s`` and ``electron s-1`` become ``'electron'.s**-1``. In Astropy 6.1.7 and
 8.0.3 these units are ``electron``, ``DN``, ``mgy`` (maggy, also with a prefix:
 ``nmgy`` becomes ``n'mgy'``), ``dex``, ``deg_C``; ``%`` is not a word and is left as is.
@@ -164,7 +164,7 @@ def unit_correction_sentence(change: dict) -> str:
     where = f" in GROUP {change['group']!r}" if change.get("element") == "PARAM" and change.get("group") else ""
     return (
         f"The unit {change['old']!r} of {change['element']} {label!r}{where} was read as "
-        f"{change['new']!r}: a unit outside the VOUnits table is written in quotes "
-        "(VOUnits 1.1, section 2.2). The file should carry the quoted form; read "
+        f"{change['new']!r}: a unit outside the VOUnits table may be written in quotes "
+        "(VOUnits 1.1, section 2.11). The file should carry the quoted form; read "
         "unquoted, it makes Astropy refuse the quoted unit for the rest of the process."
     )

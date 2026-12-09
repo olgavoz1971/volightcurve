@@ -1,7 +1,7 @@
 """A zero-point unit given in Python as text accepts the VOUnit quoted form (issue 4).
 
 ``PhotCal(zp_flux_unit="'electron'.s**-1")`` parses the text in the generic Astropy
-syntax first and, for text with a quoted symbol (VOUnits 1.1, section 2.2), in VOUnit.
+syntax first and, for text with a quoted symbol (VOUnits 1.1, section 2.11), in VOUnit.
 Text that parsed before parses the same way; text that parses in neither syntax is
 kept verbatim and reported when a conversion is asked for.
 

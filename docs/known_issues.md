@@ -161,7 +161,7 @@ Tests: `tests/test_zero_point_unit_declared_syntax.py`.
 
 *From a string:* `vo_unit_codec.parse_unit_text` parses the text in the generic
 syntax first, as before, and in VOUnit only text with a quoted symbol
-(VOUnits 1.1, §2.2). It parses the `ZeroPoint` units and the units in the
+(VOUnits 1.1, §2.11). It parses the `ZeroPoint` units and the units in the
 conversion check. Text that parsed before parses the same way. Text that parses
 in neither syntax is kept verbatim, as before, and reported as "not a valid
 unit" when a conversion is asked for. Unquoted text is not tried in VOUnit,
@@ -206,7 +206,7 @@ environment): still present.
 
 **Where:** Astropy, `astropy/units/format/vounit.py`, `VOUnit._def_custom_unit`.
 VOUnit allows units outside its table (VOUnits 1.1, IVOA Recommendation
-2023-12-15, section 2.2: base symbols "may be put between single quotes";
+2023-12-15, section 2.11: base symbols "may be put between single quotes";
 section 1.4: "The specification does not forbid 'unknown' units"). Astropy
 defines each such unit the first time it meets it, in one registry for the
 whole process (`VOUnit._custom_units`): an unquoted `electron` is defined under
@@ -279,7 +279,7 @@ of `tests/test_characterisation_current_behaviour.py`
 
 **This package's writer** (since 2026-12-09) quotes a base unit that is not in
 the VOUnits table but that Astropy knows by name, such as `electron`
-(VOUnits 1.1, section 2.2): `electron / s`, `electron.s-1` and `electron s-1`
+(VOUnits 1.1, section 2.11): `electron / s`, `electron.s-1` and `electron s-1`
 are written as `'electron'.s**-1`, the Gaia DR4 spelling. The column units
 (`votable_writer._force_vounits_on_wire`) and the zeroPointFlux PARAM (written
 from text) go through the same rule (`vo_unit_codec.quoted_vounit_text` and

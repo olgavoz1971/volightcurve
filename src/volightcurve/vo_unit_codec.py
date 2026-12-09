@@ -94,7 +94,7 @@ def parse_unit_text(text: str) -> u.UnitBase:
     """Parses unit text given in Python: generic syntax first, VOUnit for quoted symbols.
 
     Text that the generic Astropy syntax reads is parsed as before. Text with a quoted
-    symbol, such as ``'electron'.s**-1`` (VOUnits 1.1, section 2.2; the Gaia DR4 flux
+    symbol, such as ``'electron'.s**-1`` (VOUnits 1.1, section 2.11; the Gaia DR4 flux
     unit), is read in the VOUnit syntax. Other text is not tried in VOUnit, which in
     some Astropy versions accepts any word as a new unit.
 
@@ -147,7 +147,7 @@ def _vounit_base_text(base: u.UnitBase) -> tuple[str | None, bool]:
     """Returns the VOUnit text of one base unit and whether it had to be quoted.
 
     A base whose name is not a VOUnit standard unit, but which Astropy itself knows
-    (``electron``), is quoted (VOUnits 1.1, section 2.2). Astropy may write such a
+    (``electron``), is quoted (VOUnits 1.1, section 2.11). Astropy may write such a
     base unquoted: a custom unit defined by an unquoted ``electron`` in a file, or,
     in Astropy 8, its own electron once a custom unit of that name exists. Only a
     plain word is quoted; other text is left as before (``%`` is left to Astropy,
