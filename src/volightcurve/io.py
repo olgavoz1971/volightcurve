@@ -133,6 +133,7 @@ def read_lightcurve(
     format: str | None = None,
     table_id: str | int | None = None,
     strict: bool = False,
+    correct_units: bool = True,
 ) -> VOLightCurve:
     """Reads a lightcurve file into a ``VOLightCurve`` (first file step).
 
@@ -143,6 +144,12 @@ def read_lightcurve(
         table_id (str or int, optional): Embedded VOTable table selector.
         strict (bool, optional): Read only what a VOTable declares (no interpretation);
             any other format is rejected. Defaults to ``False``.
+        correct_units (bool, optional): ``True`` (default) quotes electron-like units in a
+            VOTable before Astropy reads any unit (``electron.s-1`` becomes
+            ``'electron'.s**-1``). Keep it on: an unquoted ``electron`` read by Astropy
+            makes it refuse the quoted one (Gaia DR4) for the rest of the process. Every
+            change is in ``VOLightCurve.unit_corrections`` and reported by
+            ``calibration_problems``. See ``volightcurve.unit_correction``.
 
     Returns:
         VOLightCurve: Parsed lightcurve with timescale and photometry metadata.
@@ -161,7 +168,7 @@ def read_lightcurve(
     if codec == "votable":
         if hasattr(source, "seek"):
             source.seek(0)
-        return VOLightCurve(source, table_id=table_id, strict=strict)
+        return VOLightCurve(source, table_id=table_id, strict=strict, correct_units=correct_units)
 
     if codec == "dat":
         if hasattr(source, "seek"):

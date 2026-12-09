@@ -18,6 +18,32 @@ Standalone **src-layout** package (`import volightcurve`). No web UI
 dependency. Day-to-day edits belong in this tree; install into the host app
 venv with ``pip install -e``.
 
+## Read VOTables through this package (unquoted `electron` units)
+
+Astropy keeps every unit it meets outside the VOUnits table in **one registry for the
+whole process**. Once it has read an unquoted `electron` (`electron.s-1`, written for
+example by Astropy itself, or a Lightkurve light curve saved as VOTable), it **refuses
+the quoted `'electron'.s**-1` of Gaia DR4 for the rest of the process**: the Gaia flux
+columns and zero points no longer parse, whatever is read afterwards
+([known issue 5](docs/known_issues.md)). This is not specific to one application.
+
+`read_lightcurve` therefore corrects such units **before Astropy reads any unit**
+(on by default, `correct_units=True`): a unit Astropy knows but VOUnits does not
+(`electron`, `DN`, `mgy`, ...) is quoted, as VOUnits 1.1 (section 2.2) writes it.
+Every change is recorded (`VOLightCurve.unit_corrections`) and reported by
+`calibration_problems()`; a file written again carries the quoted form. Module:
+`volightcurve.unit_correction`.
+
+What you should do:
+
+- Read VOTables with `read_lightcurve` (or `VOLightCurve`), not with
+  `astropy.io.votable` or `Table.read`, in any process that may also read Gaia DR4
+  products.
+- If other code must parse a VOTable itself, pass the bytes through
+  `volightcurve.correct_votable_units(payload)` first.
+- Write VOTables with this package: its writer quotes these units
+  (`'electron'.s**-1`) on the columns and the zero points alike.
+
 ## What it does
 
 - Read and write lightcurves as **VOTable**, and also **ECSV**, **CSV**, and
@@ -193,6 +219,7 @@ The package has two parts, and it keeps them apart.
 |------|--------------|---------|
 | Core | Stores and uses only what a file or caller declares. A gap stays a gap and conversion raises with the reason. | ``lightcurve`` (``VOLightCurve``), ``model``, ``votable_reader``, ``columns``, ``votable_writer`` |
 | Interpretation | Guesses for files that declare too little: column roles from names or positions, time origin, period, epoch and filter from comments, a label column. One entry point, ``interpretation.interpret``. | ``interpretation`` |
+| Unit correction | One deliberate exception, on by default in strict mode too: electron-like units are quoted in the VOTable bytes before Astropy reads them (see [above](#read-votables-through-this-package-unquoted-electron-units)). The spelling changes, the unit does not; each change is recorded and reported. ``correct_units=False`` turns it off. | ``unit_correction`` |
 
 - ``read_lightcurve(path, strict=True)`` (or ``VOLightCurve(file, strict=True)``) skips
   interpretation entirely; strict mode reads VOTable only.
@@ -207,6 +234,7 @@ The package has two parts, and it keeps them apart.
 | Your situation | Call |
 |----------------|------|
 | I have a file (VOTable, ECSV, CSV, ``.dat``) | ``volc = read_lightcurve(path, filename=path.name)`` |
+| My VOTables come from other software (Astropy's writer, Lightkurve, old files) | Still ``read_lightcurve``: it quotes ``electron``-like units before Astropy reads them (``volc.unit_corrections`` lists what changed). Code that parses VOTables itself: ``correct_votable_units(payload)`` first |
 | Which columns are time, magnitude, flux, errors? | ``volc.get_time_colnames()``, ``get_mag_colnames()``, ``get_flux_colnames()``, ``get_mag_error_colnames()``, ``get_flux_error_colnames()`` (UCD based, never by name) |
 | I need absolute times (JD, MJD) | ``volc.get_observation_times()`` (Astropy ``Time``), ``volc.get_observation_jd()`` or ``volc.get_observation_mjd()`` (float arrays). They add the declared ``timeorigin``; the source (TESS, Gaia, ...) never decides a shift |
 | I need the folding epoch as a JD or MJD | ``volc.get_epoch_jd()``, ``volc.get_epoch_mjd()`` (floats, ``None`` when no epoch is declared) or ``volc.get_epoch_time()`` (Astropy ``Time``). Same rule: the declared ``timeorigin`` is added. The period is a duration and needs no origin: read ``volc.table.meta["period"]`` |
@@ -226,7 +254,8 @@ unit codec, keyword constants, suggestions); you do not need it for the situatio
 
 | Symbol | Role |
 |--------|------|
-| ``read_lightcurve`` | First file step (ingest any supported format) |
+| ``read_lightcurve`` | First file step (ingest any supported format; quotes electron-like VOTable units first) |
+| ``correct_votable_units`` | Quotes electron-like units in raw VOTable bytes; returns the bytes and the list of changes |
 | ``write_lightcurve`` | Last file step (format chosen only here) |
 | ``assemble_volightcurve`` | Build a product from a table + explicit calibration |
 | ``VOLightCurve`` | Product: ``table`` + TIMESYS + ``photdms`` (see [structure](#volightcurve-structure-technical)) |

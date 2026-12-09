@@ -171,6 +171,8 @@ def _vounit_base_text(base: u.UnitBase) -> tuple[str | None, bool]:
     if standard is None or (text is not None and text in standard):
         return text, False
     word = base.to_string()
+    if isinstance(base, u.PrefixUnit):
+        return _quoted_prefixed_base(base, word, text)
     if _PLAIN_UNIT_WORD_RE.match(word):
         try:
             u.Unit(word)
@@ -178,6 +180,37 @@ def _vounit_base_text(base: u.UnitBase) -> tuple[str | None, bool]:
             return text, False
         return f"'{word}'", True
     return text, False
+
+
+# Prefixes VOUnit accepts in front of a quoted unit (Astropy's pattern for quoted units).
+_QUOTED_UNIT_PREFIXES = frozenset("YZEPTGMkhdcmunpfazy")
+
+
+def _quoted_prefixed_base(base: u.PrefixUnit, word: str, text: str | None) -> tuple[str | None, bool]:
+    """Writes a prefixed unit outside VOUnit with the prefix before the quotes.
+
+    ``nmgy`` (nanomaggy) becomes ``n'mgy'``, which VOUnit reads as 1e-9 ``'mgy'``;
+    a quoted ``'nmgy'`` would lose the prefix. A prefix VOUnit does not accept there
+    leaves the base as it was.
+
+    Args:
+        base (astropy.units.PrefixUnit): The prefixed base.
+        word (str): Its name in the generic syntax.
+        text (str, optional): Its VOUnit text, when Astropy gave one.
+
+    Returns:
+        tuple: ``(text, quoted)`` as for ``_vounit_base_text``.
+    """
+    represents = base.represents
+    if len(represents.bases) != 1 or represents.powers[0] != 1:
+        return text, False
+    root_word = represents.bases[0].to_string()
+    if not _PLAIN_UNIT_WORD_RE.match(root_word) or not word.endswith(root_word):
+        return text, False
+    prefix = word[: -len(root_word)]
+    if prefix not in _QUOTED_UNIT_PREFIXES:
+        return text, False
+    return f"{prefix}'{root_word}'", True
 
 
 def quoted_vounit_text(unit: u.UnitBase) -> str | None:

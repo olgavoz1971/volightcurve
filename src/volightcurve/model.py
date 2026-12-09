@@ -371,6 +371,8 @@ class PhotDM:
         """
         self._photcal = None
         self._held_filter = None
+        # ID of the PhotCal GROUP this was read from (votable_reader); None otherwise.
+        self.source_group_id: str | None = None
         if (
             photcal is not None
             and photometry_filter is not None

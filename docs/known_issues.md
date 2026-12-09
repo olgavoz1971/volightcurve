@@ -297,8 +297,36 @@ old files carrying an unquoted `electron`, when both are read in one process
 (the order in the table above decides). Before, they agreed with the old files
 and clashed with Gaia DR4.
 
-**Not worked around here:** avoiding it would mean changing Astropy's global unit
-registry behind the reader, a repair the strict core does not do. To do: report
-it to Astropy.
+**Worked around on reading (since 2026-12-09):** `read_lightcurve` and
+`VOLightCurve` correct the VOTable bytes before Astropy reads any unit
+(`unit_correction.correct_votable_units`, on by default, `correct_units=False`
+turns it off, strict mode included). In the `unit` attribute of every FIELD and
+PARAM, a unit Astropy knows by name but VOUnits does not hold is quoted with the
+writer's rule: `electron.s-1`, `electron/s`, `electron s-1` become
+`'electron'.s**-1`. In Astropy 6.1.7 and 8.0.3 those units are `electron`, `DN`,
+`mgy` (with a prefix: `nmgy` becomes `n'mgy'`), `dex` and `deg_C`. Only the
+`unit` attributes change; comments and every other byte stay. Each change is
+kept in `VOLightCurve.unit_corrections` and reported by `calibration_problems()`
+(a FIELD under its column, a zero point under the columns of its PhotCal GROUP,
+another PARAM under `PARAM <name>`). Written again, the file carries the quoted
+form. This is a deliberate exception to reading files as declared: the spelling
+changes, the unit does not. With it, the order "file with unquoted `electron`,
+then Gaia" works in a fresh process (both versions). Tests:
+`tests/test_unit_correction.py`.
+
+Not corrected: VOTables before 1.4. Their units are read in the CDS syntax, and
+Astropy does not register unknown CDS units: `electron.s-1` in a 1.1, 1.2 or 1.3
+file is read as `UnrecognizedUnit` and the quoted `'electron'` still parses
+afterwards (checked 2026-12-09, Astropy 6.1.7 and 8.0.3). A VOTable without a
+`version` attribute is read by Astropy as 1.4 and is corrected. The CDS unit
+standard Astropy's CDS parser cites
+(`https://vizier.unistra.fr/vizier/doc/catstd-3.2.htx`) and the CDS unit service
+(`https://vizier.unistra.fr/viz-bin/Unit`) answered "Page unavailable" (HTTP 404)
+on 2026-12-09, as did the same paths on `vizier.cds.unistra.fr` and
+`cdsarc.cds.unistra.fr`; `https://cds.unistra.fr/` answered.
+
+Still exposed: code in the same process that parses a VOTable with Astropy
+directly, not through this package (see the README, "Read VOTables through this
+package"). To do: report the registry behaviour to Astropy.
 
 **Reproduce:** the two lines above, in a fresh Python process.

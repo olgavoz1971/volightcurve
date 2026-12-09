@@ -337,6 +337,7 @@ def _extract_photdm_links(tree):
             phot_filter = PhotometryFilter(**filter_params)
             photcal = PhotCal(**cal_params, photometry_filter=phot_filter, description=description)
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
+            photdm.source_group_id = str(group_id) if group_id else None
             if group_id:
                 photcal_groups[str(group_id)] = photdm
             for ref in target_cols:

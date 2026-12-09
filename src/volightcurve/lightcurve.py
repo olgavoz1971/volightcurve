@@ -179,7 +179,14 @@ class VOLightCurve:
     never decides a time shift; only the declared time system does.
     """
 
-    def __init__(self, file_path, *, table_id: str | int | None = None, strict: bool = False):
+    def __init__(
+        self,
+        file_path,
+        *,
+        table_id: str | int | None = None,
+        strict: bool = False,
+        correct_units: bool = True,
+    ):
         """Initialises a VOLightCurve instance and ingests the specified data file.
 
         Args:
@@ -190,11 +197,20 @@ class VOLightCurve:
                 roles from names, no ``JD0`` from comments, and a file that is not a VOTable
                 is rejected. Used to validate issued products. Defaults to ``False``
                 (tolerant: the interpretation module runs on what the file carries loosely).
+            correct_units (bool, optional): ``True`` (default) quotes electron-like units
+                (``electron.s-1`` becomes ``'electron'.s**-1``) in the VOTable bytes before
+                Astropy reads any unit; see ``unit_correction``. An unquoted ``electron``
+                read by Astropy makes it refuse the quoted one (Gaia DR4) for the rest of
+                the process. The changes are kept in ``unit_corrections`` and reported by
+                ``calibration_problems``. Applies in strict mode too.
 
         Raises:
             ValueError: In strict mode, when the file is not a VOTable.
         """
         self.strict = bool(strict)
+        self.correct_units = bool(correct_units)
+        # Unit texts quoted before reading (unit_correction.correct_votable_units).
+        self.unit_corrections: list[dict] = []
         self.file_path = file_path
         self.table = None
         self.timesys = TimeSys()
@@ -284,6 +300,8 @@ class VOLightCurve:
         instance.coosys = None
         instance.photdms = {}
         instance.photdm_link_conflicts = []
+        instance.correct_units = False
+        instance.unit_corrections = []
         instance.votable_description = None
         instance.infos = []
         instance._table_id = None
@@ -309,7 +327,18 @@ class VOLightCurve:
             file_path.seek(0)
 
         if is_votable(file_path):
-            self._ingest_votable(_read_votable_payload(file_path), table_id=table_id)
+            payload = _read_votable_payload(file_path)
+            if self.correct_units:
+                # Before Astropy reads any unit: see unit_correction (known issue 5).
+                from volightcurve.unit_correction import correct_votable_units
+
+                payload, self.unit_corrections = correct_votable_units(payload)
+                for change in self.unit_corrections:
+                    logger.info(
+                        "Unit of %s %r corrected on reading: %r -> %r",
+                        change["element"], change["name"] or change["ID"], change["old"], change["new"],
+                    )
+            self._ingest_votable(payload, table_id=table_id)
             return
 
         if self.strict:
@@ -502,6 +531,12 @@ class VOLightCurve:
         - a column listed by a GROUP whose ``FIELD/@ref`` names another PhotCal
           GROUP: the listing GROUP is used.
 
+        It also reports every unit the reader corrected (``unit_corrections``): an
+        electron-like unit written without quotes (``electron.s-1``), read as
+        ``'electron'.s**-1``. A FIELD is reported under its column, a zero point under
+        each column its PhotCal GROUP calibrates, any other PARAM under
+        ``"PARAM <name>"``.
+
         A flux or magnitude column without any calibration is not reported:
         uncalibrated photometry is allowed.
 
@@ -554,6 +589,22 @@ class VOLightCurve:
                     f"FIELD ref points to PhotCal GROUP {conflict['ref']!r} (not used)."
                 )
             findings.setdefault(column, []).append(message)
+        corrections = getattr(self, "unit_corrections", None) or []
+        if corrections:
+            from volightcurve.unit_correction import unit_correction_sentence
+
+            for change in corrections:
+                label = change.get("name") or change.get("ID")
+                if change["element"] == "FIELD":
+                    keys = [label]
+                else:
+                    keys = [
+                        column for column, photdm in self.photdms.items()
+                        if change.get("group") is not None
+                        and getattr(photdm, "source_group_id", None) == change["group"]
+                    ] or [f"PARAM {label}"]
+                for key in keys:
+                    findings.setdefault(key, []).append(unit_correction_sentence(change))
         return findings
 
     def time_problems(self) -> list[str]:

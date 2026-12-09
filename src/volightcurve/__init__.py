@@ -75,6 +75,7 @@ from .photdm import (
     PogsonZeroPoint,
     ZeroPoint,
 )
+from .unit_correction import correct_votable_units
 from .time_reference import JD_TO_MJD, TIME_OFFSET_ABSOLUTE_JD_THRESHOLD
 from .vo_unit_codec import (
     UnitReport,
@@ -116,6 +117,7 @@ __all__ = [
     "is_magnitude_phot_column",
     "assign_photometry_column_semantics",
     "apply_non_votable_heuristics",
+    "correct_votable_units",
     "SUGGESTION_REASONS",
     "suggested_calibration",
     "suggested_time_system",
