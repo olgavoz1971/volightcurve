@@ -134,11 +134,61 @@ def _jd_from_offsets(values, timesys):
     return _origin_of_offsets(values, timesys) + values
 
 
+# IVOA timescale vocabulary (http://www.ivoa.net/rdf/timescale, 2019-03-15), term UNKNOWN:
+# "Unknown or unavailable timescale. This value indicates clients cannot transform the times
+# reliably. This is to be used for simulated data, free-running clocks, or data for which
+# information on the time scale has been lost."
+# Astropy (Time Scale section, note on ``local``): "The local time scale is meant for
+# free-running clocks or simulation times (i.e., to represent a time without a properly defined
+# scale). This means it cannot be converted to any other time scale, and arithmetic is possible
+# only with Time instances with scale local and with TimeDelta instances with scale local or
+# None." The two say the same, so a declared UNKNOWN is read as Astropy ``local``.
+IVOA_UNKNOWN_TIMESCALE = "UNKNOWN"
+ASTROPY_SCALE_FOR_UNKNOWN = "local"
+# IVOA refposition vocabulary (http://www.ivoa.net/rdf/refposition, 2019-03-15), term UNKNOWN:
+# "The times cannot be transformed to a different reference position reliably."
+IVOA_UNKNOWN_REFPOSITION = "UNKNOWN"
+
+
+def astropy_time_scale(timescale) -> str:
+    """Returns the Astropy time scale for a declared TIMESYS timescale.
+
+    The IVOA term ``UNKNOWN`` becomes Astropy ``local`` (a time without a properly defined
+    scale, which cannot be converted to another scale). Any other value is lowercased and must
+    be an Astropy time scale. Nothing is assumed for an undeclared scale.
+
+    Args:
+        timescale (str or None): Declared ``TIMESYS`` timescale.
+
+    Returns:
+        str: Astropy time scale name.
+
+    Raises:
+        ValueError: When the time scale is not declared or has no Astropy counterpart.
+    """
+    from astropy.time import Time
+
+    if timescale is None:
+        raise ValueError("The time scale (TIMESYS timescale) is not declared; it is not assumed.")
+    declared = str(timescale).strip()
+    if declared.upper() == IVOA_UNKNOWN_TIMESCALE:
+        return ASTROPY_SCALE_FOR_UNKNOWN
+    scale = declared.lower()
+    if scale not in Time.SCALES:
+        raise ValueError(
+            f"The declared time scale {timescale!r} is not an Astropy time scale "
+            f"({', '.join(Time.SCALES)}) and not the IVOA term {IVOA_UNKNOWN_TIMESCALE}."
+        )
+    return scale
+
+
 def _time_from_offsets(values, timesys):
     """Builds an Astropy ``Time`` from time values and the time system that governs them.
 
     Origin and value stay in two parts, so no precision is lost. A ``Time`` carries a time
-    scale, so the scale must be declared. Nothing is assumed.
+    scale, so the scale must be declared. Nothing is assumed. A declared ``UNKNOWN`` gives
+    Astropy scale ``local``: the times can be plotted, subtracted and folded, but not
+    converted to another scale.
 
     Args:
         values (numpy.ndarray): Offsets from ``timesys.timeorigin`` or full Julian Dates.
@@ -153,14 +203,7 @@ def _time_from_offsets(values, timesys):
     """
     from astropy.time import Time
 
-    if timesys.timescale is None:
-        raise ValueError("The time scale (TIMESYS timescale) is not declared; it is not assumed.")
-    scale = str(timesys.timescale).strip().lower()
-    if scale not in Time.SCALES:
-        raise ValueError(
-            f"The declared time scale {timesys.timescale!r} is not an Astropy time scale "
-            f"({', '.join(Time.SCALES)})."
-        )
+    scale = astropy_time_scale(timesys.timescale)
     values = np.asarray(values, dtype=float)
     return Time(_origin_of_offsets(values, timesys), values, format="jd", scale=scale)
 
@@ -612,11 +655,12 @@ class VOLightCurve:
 
         Offsets (values below the absolute-JD threshold) need a declared time origin to
         become absolute Julian Dates. The time scale and the reference position are
-        reported when they are not declared.
+        reported when they are not declared, and when they are declared ``UNKNOWN`` (the
+        times then cannot be converted or corrected).
 
         Returns:
             list[str]: Empty when the time description is complete; otherwise one sentence
-                per missing item.
+                per missing or UNKNOWN item.
         """
         from volightcurve.time_reference import TIME_OFFSET_ABSOLUTE_JD_THRESHOLD
 
@@ -640,8 +684,18 @@ class VOLightCurve:
                 )
         if timesys.timescale is None:
             problems.append("The time scale (TIMESYS timescale) is not declared.")
+        elif str(timesys.timescale).strip().upper() == IVOA_UNKNOWN_TIMESCALE:
+            problems.append(
+                "The time scale is declared UNKNOWN: times are read with Astropy scale 'local' "
+                "and cannot be converted to another time scale."
+            )
         if timesys.refposition is None:
             problems.append("The time reference position (TIMESYS refposition) is not declared.")
+        elif str(timesys.refposition).strip().upper() == IVOA_UNKNOWN_REFPOSITION:
+            problems.append(
+                "The time reference position is declared UNKNOWN: times cannot be corrected to "
+                "another reference position (for example barycentric)."
+            )
         return problems
 
     def add_flux_column_from_mag(self, mag_col_name, new_col_name=None):
@@ -728,13 +782,17 @@ class VOLightCurve:
             column (str, optional): Time column name. Defaults to the first column found by
                 ``get_time_colnames``.
 
+        A declared time scale ``UNKNOWN`` (IVOA vocabulary) gives Astropy scale ``local``:
+        such times can be plotted, subtracted and folded, but not converted to another scale.
+
         Returns:
             astropy.time.Time: Times in the declared time scale, ``format="jd"``. A
                 non-finite value stays non-finite.
 
         Raises:
             ValueError: When there is no time column, the time origin is not declared for an
-                offset, the time scale is not declared, or it is not an Astropy time scale.
+                offset, the time scale is not declared, or it is neither an Astropy time scale
+                nor ``UNKNOWN``.
         """
         name, timesys = self._time_column_and_system(column)
         return _time_from_offsets(np.asarray(self.table[name], dtype=float), timesys)

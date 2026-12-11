@@ -108,3 +108,44 @@ def test_float_methods_do_not_need_a_time_scale_but_time_methods_do():
     with pytest.raises(ValueError, match="time scale"):
         lc.get_epoch_time()
     assert any("time scale" in problem for problem in lc.time_problems())
+
+
+def test_unknown_time_scale_is_read_as_astropy_local():
+    """IVOA UNKNOWN and Astropy local both mean: a time that cannot be converted."""
+    times = _lightcurve(0.0, scale="UNKNOWN", values=(2460300.25, 2460301.0)).get_observation_times()
+    assert times.scale == "local"
+    assert times.jd == pytest.approx([2460300.25, 2460301.0])
+    assert (times[1] - times[0]).to_value(u.d) == pytest.approx(0.75)
+    with pytest.raises(Exception, match="local"):
+        times.utc
+
+
+def test_unknown_time_scale_and_refposition_are_reported():
+    """A declared UNKNOWN is not missing, but its limits are stated."""
+    lc = _lightcurve(0.0, scale="UNKNOWN", values=(2460300.25,))
+    lc.timesys.refposition = "UNKNOWN"
+    problems = lc.time_problems()
+    assert any("time scale is declared UNKNOWN" in text for text in problems)
+    assert any("reference position is declared UNKNOWN" in text for text in problems)
+    assert not any("not declared" in text for text in problems)
+
+
+def test_known_time_system_gives_no_unknown_sentence():
+    assert _lightcurve(2400000.5).time_problems() == []
+
+
+@pytest.mark.parametrize("declared, expected", [("UNKNOWN", "local"), ("unknown", "local"),
+                                                ("TDB", "tdb"), (" utc ", "utc")])
+def test_astropy_time_scale_mapping(declared, expected):
+    from volightcurve.lightcurve import astropy_time_scale
+
+    assert astropy_time_scale(declared) == expected
+
+
+def test_astropy_time_scale_refuses_undeclared_and_foreign_scales():
+    from volightcurve.lightcurve import astropy_time_scale
+
+    with pytest.raises(ValueError, match="not declared"):
+        astropy_time_scale(None)
+    with pytest.raises(ValueError, match="not an Astropy time scale"):
+        astropy_time_scale("GPS")
