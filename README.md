@@ -238,7 +238,8 @@ The package has two parts, and it keeps them apart.
 | Which columns are time, magnitude, flux, errors? | ``volc.get_time_colnames()``, ``get_mag_colnames()``, ``get_flux_colnames()``, ``get_mag_error_colnames()``, ``get_flux_error_colnames()`` (UCD based, never by name) |
 | I need absolute times (JD, MJD) | ``volc.get_observation_times()`` (Astropy ``Time``), ``volc.get_observation_jd()`` or ``volc.get_observation_mjd()`` (float arrays). They add the declared ``timeorigin``; the source (TESS, Gaia, ...) never decides a shift |
 | I need the folding epoch as a JD or MJD | ``volc.get_epoch_jd()``, ``volc.get_epoch_mjd()`` (floats, ``None`` when no epoch is declared) or ``volc.get_epoch_time()`` (Astropy ``Time``). Same rule: the declared ``timeorigin`` is added. The period is a duration and needs no origin: read ``volc.table.meta["period"]`` |
-| Is the time description complete? | ``volc.time_problems()`` (lists what is missing; never raises) |
+| Is the time description complete? | ``volc.time_problems()`` (lists what is missing, and the limits of a declared ``UNKNOWN`` time scale or reference position; never raises) |
+| I build an Astropy ``Time`` myself from a declared TIMESYS timescale | ``astropy_time_scale(volc.timesys.timescale)``: lowercases an Astropy scale and turns the IVOA term ``UNKNOWN`` into Astropy ``local`` (a time that cannot be converted to another scale); refuses an undeclared or foreign scale. ``get_observation_times()`` uses it |
 | I need flux from magnitudes, or magnitudes from flux | ``volc.add_flux_column_from_mag(col)`` / ``volc.add_mag_column_from_flux(col)``, or ``PhotCal.mag_to_flux`` / ``flux_to_mag`` for a bare array |
 | Can this column be converted? Are the units fine? | ``volc.conversion_problems(col)``, ``volc.check_units()``; a failed conversion raises ``PhotCalError`` or ``UnitsError`` with the reason |
 | I ship a light curve (provider, agent): is every calibration link usable? | ``volc.calibration_problems()`` (call it on purpose before shipping; every column linked to a ``PhotCal`` must exist, be flux, magnitude or their error, and have a unit equivalent to the zero point; never raises, repairs nothing; empty means usable) |
@@ -265,6 +266,7 @@ unit codec, keyword constants, suggestions); you do not need it for the situatio
 | ``PogsonZeroPoint`` | Nested zero-point implementing Pogson scale |
 | ``AsinhZeroPoint`` / ``LinearFluxZeroPoint`` | Stubs for later scales |
 | ``write_vo_lightcurve`` | Low-level VOTable writer (prefer ``write_lightcurve``) |
+| ``astropy_time_scale`` | Astropy time scale of a declared TIMESYS timescale (``UNKNOWN`` → ``local``) |
 | ``find_columns_by_ucd`` | Low-level UCD fragment search on a table |
 | ``get_time_colnames`` / ``get_mag_colnames`` / ``get_flux_colnames`` | Primary columns (errors excluded) |
 | ``get_error_colnames`` | ``stat.error`` columns; optional ``base_ucd`` filter |

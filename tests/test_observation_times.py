@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from astropy.table import Column, Table
 
-from volightcurve import read_lightcurve, write_vo_lightcurve
+from volightcurve import astropy_time_scale, read_lightcurve, write_vo_lightcurve
 
 
 def _lightcurve(origin, scale="TDB", values=(10.0, 11.0), epoch=None):
@@ -137,15 +137,18 @@ def test_known_time_system_gives_no_unknown_sentence():
 @pytest.mark.parametrize("declared, expected", [("UNKNOWN", "local"), ("unknown", "local"),
                                                 ("TDB", "tdb"), (" utc ", "utc")])
 def test_astropy_time_scale_mapping(declared, expected):
-    from volightcurve.lightcurve import astropy_time_scale
-
     assert astropy_time_scale(declared) == expected
 
 
 def test_astropy_time_scale_refuses_undeclared_and_foreign_scales():
-    from volightcurve.lightcurve import astropy_time_scale
-
     with pytest.raises(ValueError, match="not declared"):
         astropy_time_scale(None)
     with pytest.raises(ValueError, match="not an Astropy time scale"):
         astropy_time_scale("GPS")
+
+
+def test_astropy_time_scale_is_exported_from_the_package():
+    import volightcurve
+
+    assert "astropy_time_scale" in volightcurve.__all__
+    assert volightcurve.astropy_time_scale is astropy_time_scale

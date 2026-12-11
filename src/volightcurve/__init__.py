@@ -15,6 +15,8 @@ Start here. Most tasks need only these names:
   shift; ``get_epoch_time`` / ``get_epoch_jd`` / ``get_epoch_mjd`` do the same for the folding
   epoch), ``time_problems``, ``check_units``, ``conversion_problems``,
   ``add_flux_column_from_mag`` / ``add_mag_column_from_flux``.
+* ``astropy_time_scale(timescale)``: the Astropy time scale for a declared TIMESYS timescale
+  (the IVOA term ``UNKNOWN`` becomes ``local``), for code that builds an Astropy ``Time`` itself.
 * ``PhotCal``, ``PhotDM``, ``PhotometryFilter``: the photometric calibration, and the
   magnitude and flux conversions (``mag_to_flux``, ``flux_to_mag`` and the error helpers).
 * ``assemble_volightcurve``: build a product from a table and an explicit calibration.
@@ -53,7 +55,7 @@ from .columns import (
     is_flux_column,
     is_mag_column,
 )
-from .lightcurve import VOLightCurve
+from .lightcurve import VOLightCurve, astropy_time_scale
 from .model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from .votable_reader import extract_coosys, extract_photdm, extract_timesys
 from .votable_writer import write_vo_lightcurve
@@ -94,6 +96,7 @@ __all__ = [
     "PhotometryFilter",
     "CooSys",
     "TimeSys",
+    "astropy_time_scale",
     "extract_photdm",
     "extract_timesys",
     "extract_coosys",
