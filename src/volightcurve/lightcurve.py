@@ -38,6 +38,7 @@ from volightcurve.columns import (
     get_time_colnames,
     is_flux_column,
     is_mag_column,
+    list_label_candidates,
     print_col_ucd,
 )
 from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
@@ -78,6 +79,7 @@ __all__ = [
     "get_flux_colnames",
     "get_error_colnames",
     "get_label_colnames",
+    "list_label_candidates",
     "is_mag_column",
     "is_flux_column",
     "column_main_role",
@@ -992,6 +994,15 @@ class VOLightCurve:
         """
         return get_label_colnames(self.table)
 
+    def list_label_candidates(self):
+        """Lists every column that may serve as the per-epoch label.
+
+        Returns:
+            list of str: Candidate column names in table order; the first is the
+                default label. See ``list_label_candidates``.
+        """
+        return list_label_candidates(self.table)
+
     def write_votable(
         self,
         output_stream_or_path,
@@ -1171,6 +1182,7 @@ _MOVED_TO_SPLIT_MODULES = {
         "get_flux_colnames", "is_mag_column", "is_flux_column",
         "LABEL_UCD_FRAGMENTS", "DEFAULT_LABEL_UCD", "_column_ucd",
         "column_main_role", "_is_per_row_stamp", "get_label_colnames",
+        "list_label_candidates",
         "get_error_colnames",
         "assign_photometry_column_semantics", "print_col_ucd",
     ),

@@ -264,6 +264,11 @@ Export still writes **every** column; this rule only **selects** the label.
    ``xp_ccd_info_flags`` of Gaia DR4 epoch photometry, UCD ``meta.code.qual``).
    A label names a group, so it is one value per row.
 
+``list_label_candidates`` returns **every** column that passes rules 1, 3 and
+4, in table order, so a host can let the user choose the label (or none). Its
+first entry is the one ``get_label_colnames`` returns. It does not apply rule
+2: columns without a label-role UCD are not listed.
+
 Matching is a UCD **fragment** (same style as ``find_columns_by_ucd``).
 Several label-like columns may exist; only the leftmost is the designated
 label. The others are still exported.

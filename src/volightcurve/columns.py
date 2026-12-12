@@ -228,12 +228,38 @@ def _is_per_row_stamp(table: Table, colname: str) -> bool:
     return distinct >= 30 and distinct / n_rows > 0.8
 
 
+def list_label_candidates(table: Table) -> list[str]:
+    """Lists every column that may serve as the per-epoch label, in table order.
+
+    A candidate has a UCD containing ``meta.code`` or ``meta.id``, holds one value
+    per row, and is not unique on almost every row (I/O contract §8, rules 1, 3
+    and 4). The first candidate is the one ``get_label_colnames`` returns; the
+    others are for a host that lets the user choose. Nothing is guessed: a table
+    without such a UCD gives an empty list (``guess_label_colnames`` in
+    ``volightcurve.interpretation`` holds the positional guess, rule 2).
+
+    Args:
+        table (astropy.table.Table): Product or file table.
+
+    Returns:
+        list of str: Candidate column names, possibly empty.
+    """
+    return [
+        name
+        for name in table.colnames
+        if any(fragment in _column_ucd(table, name) for fragment in LABEL_UCD_FRAGMENTS)
+        and _holds_one_value_per_row(table, name)
+        and not _is_per_row_stamp(table, name)
+    ]
+
+
 def get_label_colnames(table: Table) -> list[str]:
     """Returns the declared per-epoch label column, if any.
 
     Returns the leftmost column whose UCD contains ``meta.code`` or ``meta.id``.
     Columns that are unique on almost every row (observation dates) are skipped,
-    and so are columns that hold an array in each row.
+    and so are columns that hold an array in each row. This is the first entry of
+    ``list_label_candidates``.
     Nothing is guessed: a table without a declared label column gives an empty
     list. The positional guess lives in ``volightcurve.interpretation``
     (``guess_label_colnames``). See ``docs/io_contract.md`` §8.
@@ -244,14 +270,7 @@ def get_label_colnames(table: Table) -> list[str]:
     Returns:
         list of str: Zero or one column name.
     """
-    labelled = [
-        name
-        for name in table.colnames
-        if any(fragment in _column_ucd(table, name) for fragment in LABEL_UCD_FRAGMENTS)
-        and _holds_one_value_per_row(table, name)
-        and not _is_per_row_stamp(table, name)
-    ]
-    return [labelled[0]] if labelled else []
+    return list_label_candidates(table)[:1]
 
 
 def get_error_colnames(table, base_ucd=None):
