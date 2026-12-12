@@ -21,6 +21,7 @@ from volightcurve.columns import (
     DEFAULT_LABEL_UCD,
     LABEL_UCD_FRAGMENTS,
     _column_ucd,
+    _holds_one_value_per_row,
     _is_per_row_stamp,
     column_main_role,
     get_label_colnames,
@@ -353,7 +354,8 @@ def guess_label_colnames(table: "Table") -> list[str]:
 
     Returns the declared label column when there is one. Otherwise returns the leftmost
     column that is not time, magnitude, flux or an error, skipping columns that are
-    unique on almost every row (observation dates). This is a guess from column
+    unique on almost every row (observation dates) and columns that hold an array in
+    each row. This is a guess from column
     position. See ``docs/io_contract.md`` §8.
 
     Args:
@@ -366,7 +368,11 @@ def guess_label_colnames(table: "Table") -> list[str]:
     if declared:
         return declared
     for name in table.colnames:
-        if column_main_role(table, name) is None and not _is_per_row_stamp(table, name):
+        if (
+            column_main_role(table, name) is None
+            and _holds_one_value_per_row(table, name)
+            and not _is_per_row_stamp(table, name)
+        ):
             return [name]
     return []
 

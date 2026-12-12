@@ -259,6 +259,10 @@ Export still writes **every** column; this rule only **selects** the label.
    **leftmost** column that is **not** time, flux, magnitude, or error.
 3. Skip a column that has a different value on almost every row (for example
    ``UT Date``). That is a per-point stamp, not a grouping label.
+4. Skip a column that holds an array in each row (VOTable ``arraysize``, for
+   example the ``arraysize="*"`` flag columns ``phot_ccd_proc_flags`` and
+   ``xp_ccd_info_flags`` of Gaia DR4 epoch photometry, UCD ``meta.code.qual``).
+   A label names a group, so it is one value per row.
 
 Matching is a UCD **fragment** (same style as ``find_columns_by_ucd``).
 Several label-like columns may exist; only the leftmost is the designated

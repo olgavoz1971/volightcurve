@@ -185,6 +185,28 @@ def column_main_role(table: Table, colname: str) -> str | None:
     return None
 
 
+def _holds_one_value_per_row(table: Table, colname: str) -> bool:
+    """True when each row of a column holds one value, not an array.
+
+    A label names a group, so it must be one value per row. Fixed-size array
+    columns (``arraysize="5"``) and variable-length ones (``arraysize="*"``, for
+    example the Gaia DR4 epoch photometry ``phot_ccd_proc_flags``) hold several.
+
+    Args:
+        table (astropy.table.Table): Product table.
+        colname (str): Candidate label column.
+
+    Returns:
+        bool: True when every row holds a single value (or is masked).
+    """
+    column = table[colname]
+    if column.ndim != 1:
+        return False
+    if column.dtype != object:
+        return True
+    return all(np.ndim(value) == 0 for value in column)
+
+
 def _is_per_row_stamp(table: Table, colname: str) -> bool:
     """True when a column has a different value on nearly every row.
 
@@ -210,7 +232,8 @@ def get_label_colnames(table: Table) -> list[str]:
     """Returns the declared per-epoch label column, if any.
 
     Returns the leftmost column whose UCD contains ``meta.code`` or ``meta.id``.
-    Columns that are unique on almost every row (observation dates) are skipped.
+    Columns that are unique on almost every row (observation dates) are skipped,
+    and so are columns that hold an array in each row.
     Nothing is guessed: a table without a declared label column gives an empty
     list. The positional guess lives in ``volightcurve.interpretation``
     (``guess_label_colnames``). See ``docs/io_contract.md`` §8.
@@ -225,6 +248,7 @@ def get_label_colnames(table: Table) -> list[str]:
         name
         for name in table.colnames
         if any(fragment in _column_ucd(table, name) for fragment in LABEL_UCD_FRAGMENTS)
+        and _holds_one_value_per_row(table, name)
         and not _is_per_row_stamp(table, name)
     ]
     return [labelled[0]] if labelled else []
