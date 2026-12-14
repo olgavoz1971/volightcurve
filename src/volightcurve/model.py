@@ -329,6 +329,10 @@ class PhotCal:
     def flux_err_to_mag_err(self, flux, flux_err):
         """Propagates flux uncertainties to magnitude via ``zero_point``.
 
+        The zero point's own scale decides the formula; a Pogson zero point needs no
+        zero-point values for it (only ``σ_F / F`` enters), so the complete pair that
+        ``flux_to_mag`` needs is not required here.
+
         Args:
             flux (astropy.units.Quantity): Flux values.
             flux_err (astropy.units.Quantity): Flux uncertainties.
@@ -337,10 +341,24 @@ class PhotCal:
             astropy.units.Quantity: Magnitude uncertainties.
 
         Raises:
-            PhotCalError: When the zero points or units cannot support conversion.
+            NotImplementedError: When the zero point's scale has no such propagation.
+            astropy.units.UnitsError: When the flux error unit does not match the flux.
         """
-        self._require_conversion(flux_unit=getattr(flux, "unit", None))
         return self.zero_point.flux_err_to_mag_err(flux, flux_err)
+
+    def snr_to_mag_err(self, snr):
+        """Derives magnitude uncertainties from a signal-to-noise ratio via ``zero_point``.
+
+        Args:
+            snr: Signal-to-noise ratio (dimensionless).
+
+        Returns:
+            astropy.units.Quantity: Magnitude uncertainties.
+
+        Raises:
+            NotImplementedError: When the zero point's scale cannot do it (asinh).
+        """
+        return self.zero_point.snr_to_mag_err(snr)
 
     def __repr__(self):
         return (

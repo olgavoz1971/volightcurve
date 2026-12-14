@@ -191,6 +191,10 @@ class ZeroPoint:
         """Propagates flux uncertainty to magnitude. Subclasses implement."""
         raise NotImplementedError(f"{self.dmtype} does not implement flux_err_to_mag_err")
 
+    def snr_to_mag_err(self, snr):
+        """Derives magnitude uncertainty from a signal-to-noise ratio. Subclasses implement."""
+        raise NotImplementedError(f"{self.dmtype} does not implement snr_to_mag_err")
+
     @staticmethod
     def from_dmtype(dmtype: str, **kwargs: Any) -> ZeroPoint:
         """Builds a ZeroPoint subtype from a PhotDM ``dmtype`` string.
@@ -276,18 +280,58 @@ class PogsonZeroPoint(ZeroPoint):
     def flux_err_to_mag_err(self, flux, flux_err):
         """Propagates σ_F to σ_m with ``|dm/dF| = 2.5 / (F ln 10)``.
 
+        Only the ratio ``σ_F / F`` enters, so the zero-point values are not used: the
+        flux and its error only need units that convert into each other (or no unit
+        at all). This is first-order propagation, good for small relative errors.
+        A flux of zero or less, or a missing value, gives NaN.
+
         Args:
-            flux: Flux Quantity.
-            flux_err: Flux uncertainty Quantity.
+            flux: Flux Quantity (or plain numbers).
+            flux_err: Flux uncertainty Quantity (or plain numbers).
 
         Returns:
-            Magnitude uncertainty Quantity.
+            Magnitude uncertainty Quantity in mag.
+
+        Raises:
+            astropy.units.UnitsError: When the flux error unit does not convert to the
+                flux unit.
         """
-        flux_zp = _quantity_in_unit(flux, self._zp_flux.unit, "flux column")
-        err_zp = _quantity_in_unit(flux_err, self._zp_flux.unit, "flux error")
-        ln10 = np.log(10.0)
-        ratio = (err_zp / flux_zp).to_value(u.dimensionless_unscaled)
-        return (2.5 / ln10) * np.abs(ratio) * self._zp_mag.unit
+        flux_q = u.Quantity(flux, dtype=float)
+        err_q = u.Quantity(flux_err, dtype=float)
+        try:
+            err_in_flux_unit = err_q.to_value(flux_q.unit)
+        except u.UnitsError as exc:
+            raise u.UnitsError(
+                f"flux error unit[{_unit_text(err_q.unit)}] and flux unit"
+                f"[{_unit_text(flux_q.unit)}] must match"
+            ) from exc
+        flux_values = flux_q.value
+        with np.errstate(divide="ignore", invalid="ignore"):
+            sigma = (2.5 / np.log(10.0)) * np.abs(err_in_flux_unit / flux_values)
+        sigma = np.where(flux_values > 0, sigma, np.nan)
+        return sigma * u.mag
+
+    def snr_to_mag_err(self, snr):
+        """Derives σ_m from a signal-to-noise ratio: ``σ_m = 2.5 / (ln 10 · SNR)``.
+
+        Same first-order propagation as ``flux_err_to_mag_err`` with
+        ``SNR = F / σ_F``; the zero-point values are not used. A ratio of zero or
+        less, or a missing value, gives NaN.
+
+        Args:
+            snr: Signal-to-noise ratio (dimensionless Quantity or plain numbers).
+
+        Returns:
+            Magnitude uncertainty Quantity in mag.
+
+        Raises:
+            astropy.units.UnitsError: When ``snr`` is not dimensionless.
+        """
+        snr_values = u.Quantity(snr, dtype=float).to_value(u.dimensionless_unscaled)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            sigma = (2.5 / np.log(10.0)) / snr_values
+        sigma = np.where(snr_values > 0, sigma, np.nan)
+        return sigma * u.mag
 
 
 class AsinhZeroPoint(ZeroPoint):
@@ -318,6 +362,22 @@ class AsinhZeroPoint(ZeroPoint):
         raise NotImplementedError(
             "AsinhZeroPoint.flux_to_mag is not implemented yet "
             "(luptitude / asinh scale reserved)"
+        )
+
+    def flux_err_to_mag_err(self, flux, flux_err):
+        """Asinh σ_F→σ_m is not implemented yet (it needs the softening and F0)."""
+        raise NotImplementedError(
+            "AsinhZeroPoint.flux_err_to_mag_err is not implemented yet: asinh "
+            "magnitude errors need the flux, the softening parameter and the "
+            "zero-point flux"
+        )
+
+    def snr_to_mag_err(self, snr):
+        """Refuses: an asinh magnitude error cannot come from the SNR alone."""
+        raise NotImplementedError(
+            "an asinh magnitude error cannot be derived from the signal-to-noise "
+            "ratio alone: it needs the flux, the softening parameter and the "
+            "zero-point flux"
         )
 
 

@@ -767,6 +767,124 @@ class VOLightCurve:
         self.photdms[colname_out] = photdm
         return colname_out
 
+    def derive_mag_error(self, mag_col_name):
+        """Derives the uncertainty of a magnitude column from its own calibration group.
+
+        For a file that gives a magnitude but no magnitude error, the error is derived
+        from the columns of the same PHOTCAL group as the magnitude (the columns
+        sharing its ``PhotDM``). Without checking one source against another:
+
+        1. a signal-to-noise column, through the zero point's ``snr_to_mag_err``. A
+           provider that gives one (Gaia DR4 ``g_flux_over_error``) hints with it how
+           magnitude errors are meant to be computed. It is recognised by UCD, never
+           by name: the first UCD word is ``stat.snr``, the column is in the
+           magnitude's calibration group, and it has no unit or a dimensionless one;
+        2. otherwise a flux column and its flux error column, through the zero
+           point's ``flux_err_to_mag_err``.
+
+        The zero point's scale decides the formula (Pogson today; an asinh scale
+        refuses). The table is not changed: the caller decides what to do with the
+        returned column. Its description says how it was derived and where the
+        first-order formula fails.
+
+        Args:
+            mag_col_name (str): Magnitude column name.
+
+        Returns:
+            astropy.table.Column: ``<mag_col_name>_error``, in mag, with UCD
+                ``stat.error;`` followed by the magnitude's UCD. Missing inputs, a flux
+                or ratio of zero or less give NaN.
+
+        Raises:
+            ValueError: When the column is not a magnitude column, has no calibration
+                group, the group has no usable source, the source is ambiguous, or the
+                signal-to-noise column has a unit.
+            NotImplementedError: When the zero point's scale cannot derive it.
+        """
+        from astropy.table import Column
+
+        from volightcurve.columns import _column_ucd
+
+        if mag_col_name not in self.table.colnames or not is_mag_column(self.table, mag_col_name):
+            raise ValueError(f"{mag_col_name!r} is not a magnitude column.")
+        photdm = self.photdms.get(mag_col_name)
+        if photdm is None or photdm.photcal is None:
+            raise ValueError(
+                f"{mag_col_name!r} has no calibration group, so no column is known to "
+                "belong to it."
+            )
+        group = [name for name in self.table.colnames if self.photdms.get(name) is photdm]
+        fluxes = [name for name in self.get_flux_colnames() if name in group]
+        flux_errors = [name for name in self.get_flux_error_colnames() if name in group]
+        snrs = [
+            name
+            for name in group
+            if _column_ucd(self.table, name).split(";")[0].strip() == "stat.snr"
+        ]
+
+        def values(name):
+            column = self.table[name]
+            data = np.ma.filled(np.ma.asarray(column, dtype=float), np.nan)
+            return data * column.unit if column.unit is not None else data
+
+        zero_point = photdm.photcal.zero_point
+        if snrs:
+            if len(snrs) > 1:
+                raise ValueError(
+                    f"The calibration group of {mag_col_name!r} has several "
+                    f"signal-to-noise columns ({snrs}), so the source is ambiguous."
+                )
+            snr = snrs[0]
+            unit = self.table[snr].unit
+            if unit is not None and not (
+                unit.is_equivalent(u.dimensionless_unscaled)
+                and unit.to(u.dimensionless_unscaled) == 1.0
+            ):
+                raise ValueError(
+                    f"{snr!r} is marked as a signal-to-noise ratio (UCD stat.snr) but has "
+                    f"the unit {unit}; a signal-to-noise ratio has none."
+                )
+            sigma = zero_point.snr_to_mag_err(values(snr))
+            source = (
+                f"from {snr} (the signal-to-noise ratio of the same calibration group): "
+                f"2.5/ln(10) / {snr}"
+            )
+        elif flux_errors and fluxes:
+            if len(fluxes) > 1 or len(flux_errors) > 1:
+                raise ValueError(
+                    f"The calibration group of {mag_col_name!r} has several flux or flux "
+                    f"error columns ({fluxes + flux_errors}), so the source is ambiguous."
+                )
+            flux, flux_error = fluxes[0], flux_errors[0]
+            sigma = zero_point.flux_err_to_mag_err(values(flux), values(flux_error))
+            source = (
+                f"from {flux_error} and {flux} (the flux and flux error of the same "
+                f"calibration group): 2.5/ln(10) * {flux_error} / {flux}"
+            )
+        else:
+            raise ValueError(
+                f"The calibration group of {mag_col_name!r} has no signal-to-noise column "
+                "and no flux error with its flux, so no magnitude error can be derived."
+            )
+
+        mag_ucd = _column_ucd(self.table, mag_col_name) or "phot.mag"
+        description = (
+            f"Uncertainty of {mag_col_name}, derived by volightcurve {source}. "
+            f"First-order error propagation for the scale of the zero point "
+            f"({zero_point.dmtype}). It holds for small relative flux errors (high "
+            "signal-to-noise ratio). At low signal-to-noise the magnitude interval is "
+            "asymmetric (at SNR 10: +0.114 and -0.103 mag around the 0.109 mag given "
+            "here), and at SNR of a few or less the value means little. A flux or "
+            "ratio of zero or less gives no value."
+        )
+        return Column(
+            data=np.asarray(sigma.to_value(u.mag), dtype=float),
+            name=f"{mag_col_name}_error",
+            unit=u.mag,
+            description=description,
+            meta={"ucd": f"stat.error;{mag_ucd}"},
+        )
+
     def get_observation_times(self, column=None):
         """Returns the observation times of a time column as an Astropy ``Time``.
 

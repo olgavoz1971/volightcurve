@@ -80,10 +80,17 @@ This skill folder is self-contained: extra detail lives under
   from a table + explicit photcal — do not invent silent default zero points on
   write.
 - **Magnitude ↔ flux** (and σ propagation) **only** via `PhotCal`:
-  `mag_to_flux`, `flux_to_mag`, `mag_err_to_flux_err`, `flux_err_to_mag_err`.
-  Never embed `10**(-0.4*…)` / `(2.5/ln10)*…` in application scripts.
-  `PhotCal()` does not fill zero points. Those four methods raise
-  `PhotCalError` with specific reasons. `inspect_conversion_photcal` returns
+  `mag_to_flux`, `flux_to_mag`, `mag_err_to_flux_err`, `flux_err_to_mag_err`,
+  `snr_to_mag_err`. Never embed `10**(-0.4*…)` / `(2.5/ln10)*…` in application
+  scripts. `PhotCal()` does not fill zero points. The first three raise
+  `PhotCalError` with specific reasons. `flux_err_to_mag_err` and
+  `snr_to_mag_err` need no zero-point values for a Pogson zero point (only
+  σ_F/F or the signal-to-noise ratio enters); an asinh zero point refuses them.
+- **A magnitude column without errors**: `volc.derive_mag_error(col)` returns a
+  `<col>_error` column from the signal-to-noise column (first UCD word
+  `stat.snr`, no unit; first) or the flux error and flux of the same
+  calibration group. The table is not
+  changed; the column description records the derivation and the low-SNR limit. `inspect_conversion_photcal` returns
   the same list and does not write defaults. A missing magnitude system stays
   missing. Suggested stand-in values live in `volightcurve.suggestions`; they
   are for a host that shows them to the user, never for conversion or writing.
@@ -225,6 +232,7 @@ do not invent pairing.
 | The folding epoch as JD / MJD | `volc.get_epoch_jd()`, `volc.get_epoch_mjd()` (floats, `None` if not declared), `volc.get_epoch_time()` (`Time`); the period is a duration, read `volc.table.meta["period"]` |
 | Is the time description complete | `volc.time_problems()` |
 | Flux from magnitudes, or the reverse | `volc.add_flux_column_from_mag(col)` / `add_mag_column_from_flux(col)`; `PhotCal.mag_to_flux` / `flux_to_mag` for a bare array |
+| A magnitude column has no error column | `volc.derive_mag_error(col)` (returns a column; the table is not changed) |
 | Can it be converted, are the units fine | `volc.conversion_problems(col)`, `volc.check_units()` |
 | A table plus an explicit calibration | `assemble_volightcurve(table, timeorigin=..., zp_flux=..., ...)` (explicit calibration arguments) |
 | Save the product | `write_lightcurve(volc, format, destination=...)` |

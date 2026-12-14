@@ -146,6 +146,22 @@ mag_err = pc.flux_err_to_mag_err(flux, flux_err)
 See also ``examples/basic_workflow.py`` (full mag↔flux↔mag + error round-trip
 on an assembled lightcurve).
 
+The error helpers belong to the zero point's scale. ``flux_err_to_mag_err`` and
+``snr_to_mag_err`` (signal-to-noise ratio) of ``PogsonZeroPoint`` use only
+``σ_F / F`` or the ratio, so they need no zero-point values: they work on a file
+whose zero point is in Jy while its flux is in e-/s (Gaia DR4). ``AsinhZeroPoint``
+refuses both (an asinh error needs the flux, the softening and F0).
+
+A magnitude column without an error column: ``volc.derive_mag_error(col)`` returns
+a new column ``<col>_error`` (mag, UCD ``stat.error;`` + the magnitude's UCD),
+derived from the magnitude's own calibration group. The provider's
+signal-to-noise column comes first (Gaia DR4 ``g_flux_over_error``): it is the
+column of that group whose first UCD word is ``stat.snr`` and which has no unit
+or a dimensionless one, never chosen by name. Without one, the flux error over
+the flux is used. The two are not compared. The column's description says how it
+was derived and that the first-order formula fails at low signal-to-noise. The
+table is not changed.
+
 ``inspect_conversion_photcal`` returns the same reasons as a list and does
 not change the calibration. A missing flux-column unit is not treated as
 dimensionless: when a flux or magnitude column has a calibration but no unit,
@@ -241,6 +257,7 @@ The package has two parts, and it keeps them apart.
 | Is the time description complete? | ``volc.time_problems()`` (lists what is missing, and the limits of a declared ``UNKNOWN`` time scale or reference position; never raises) |
 | I build an Astropy ``Time`` myself from a declared TIMESYS timescale | ``astropy_time_scale(volc.timesys.timescale)``: lowercases an Astropy scale and turns the IVOA term ``UNKNOWN`` into Astropy ``local`` (a time that cannot be converted to another scale); refuses an undeclared or foreign scale. ``get_observation_times()`` uses it |
 | I need flux from magnitudes, or magnitudes from flux | ``volc.add_flux_column_from_mag(col)`` / ``volc.add_mag_column_from_flux(col)``, or ``PhotCal.mag_to_flux`` / ``flux_to_mag`` for a bare array |
+| A magnitude column has no error column | ``volc.derive_mag_error(col)``: a ``<col>_error`` column from the signal-to-noise column (first) or the flux error and flux of the same calibration group (the table is not changed) |
 | Can this column be converted? Are the units fine? | ``volc.conversion_problems(col)``, ``volc.check_units()``; a failed conversion raises ``PhotCalError`` or ``UnitsError`` with the reason |
 | I ship a light curve (provider, agent): is every calibration link usable? | ``volc.calibration_problems()`` (call it on purpose before shipping; every column linked to a ``PhotCal`` must exist, be flux, magnitude or their error, and have a unit equivalent to the zero point; never raises, repairs nothing; empty means usable) |
 | I have a table and an explicit calibration | ``assemble_volightcurve(table, timeorigin=..., zp_flux=..., ...)`` (explicit calibration arguments); to attach several calibrations, build ``PhotDM`` objects (``PhotCal``, ``PhotometryFilter``) and use ``write_vo_lightcurve(..., photdms=...)`` |
