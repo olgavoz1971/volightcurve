@@ -255,8 +255,10 @@ Export still writes **every** column; this rule only **selects** the label.
 
 1. If any column’s UCD is in the label-role list, take the **leftmost** such
    column. Initial list (extend later): ``meta.code``, ``meta.id``.
-2. Otherwise (no matching UCD, or the format has no UCDs), take the
-   **leftmost** column that is **not** time, flux, magnitude, or error.
+2. Otherwise take the **leftmost** column that has **no UCD** (formats without
+   UCDs, such as ``.dat`` or CSV, after role promotion). A column with a declared
+   UCD that is not in the label-role list (``stat.snr``, ``pos.eq.ra``, ...) says
+   what it is, so it is never guessed to be the label.
 3. Skip a column that has a different value on almost every row (for example
    ``UT Date``). That is a per-point stamp, not a grouping label.
 
@@ -264,9 +266,15 @@ Matching is a UCD **fragment** (same style as ``find_columns_by_ucd``).
 Several label-like columns may exist; only the leftmost is the designated
 label. The others are still exported.
 
-**Ingest:** when that column has no UCD from the label-role list, store
-``meta.id`` on it. Do not rename the column. An existing ``meta.code`` or
-``meta.id`` UCD is kept.
+**Ingest:** when the label was guessed by rule 2 (the column has no UCD), store
+``meta.id`` on it. Do not rename the column. A declared UCD is never overwritten.
+Why: since the refactoring of 2026-10-28, ``get_label_colnames`` returns only a
+declared label, so the stored ``meta.id`` is what makes the guess visible to a
+host; a VOTable export then writes it, and reading that file finds the same label
+by rule 1 instead of guessing again. Before 2026-12-14 the UCD was also stored on
+a column whose declared UCD was not in the label-role list: a VOTable without a
+label column lost the UCD of its first such column (a signal-to-noise column,
+``stat.snr;phot.flux``, became ``meta.id`` and the label).
 
 ## 9. Ingest cells (do not drop columns)
 

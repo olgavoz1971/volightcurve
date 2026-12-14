@@ -19,11 +19,9 @@ import astropy.units as u
 
 from volightcurve.columns import (
     DEFAULT_LABEL_UCD,
-    LABEL_UCD_FRAGMENTS,
     _column_ucd,
     _holds_one_value_per_row,
     _is_per_row_stamp,
-    column_main_role,
     get_label_colnames,
 )
 from volightcurve.model import PhotCal, PhotDM, PhotometryFilter
@@ -353,9 +351,10 @@ def guess_label_colnames(table: "Table") -> list[str]:
     """Guesses the per-epoch label column when the table declares none.
 
     Returns the declared label column when there is one. Otherwise returns the leftmost
-    column that is not time, magnitude, flux or an error, skipping columns that are
-    unique on almost every row (observation dates) and columns that hold an array in
-    each row. This is a guess from column
+    column with no UCD, skipping columns that are unique on almost every row
+    (observation dates) and columns that hold an array in each row. A column whose
+    UCD the file declares (``stat.snr``, ``meta.code.qual``, ``pos.eq.ra``, ...) says
+    what it is, so it is never guessed to be the label. This is a guess from column
     position. See ``docs/io_contract.md`` §8.
 
     Args:
@@ -369,7 +368,7 @@ def guess_label_colnames(table: "Table") -> list[str]:
         return declared
     for name in table.colnames:
         if (
-            column_main_role(table, name) is None
+            not _column_ucd(table, name)
             and _holds_one_value_per_row(table, name)
             and not _is_per_row_stamp(table, name)
         ):
@@ -378,11 +377,12 @@ def guess_label_colnames(table: "Table") -> list[str]:
 
 
 def assign_label_column_ucd(table: "Table") -> str | None:
-    """Marks the guessed label column with the label UCD when it has none.
+    """Marks the guessed label column with the label UCD when it has no UCD.
 
-    Does not rename the column. If the column already has a UCD containing
-    ``meta.code`` or ``meta.id``, it is left unchanged. Otherwise the UCD is
-    set to ``meta.id``. See ``docs/io_contract.md`` §8.
+    Does not rename the column. A column with any UCD is left unchanged: a declared
+    UCD is never overwritten. Only a column with no UCD (``.dat``, CSV) gets
+    ``meta.id``, so the guess is written into a VOTable export and found again, as a
+    declared label, when that file is read. See ``docs/io_contract.md`` §8.
 
     Args:
         table (astropy.table.Table): Product table after role promotion.
@@ -395,8 +395,7 @@ def assign_label_column_ucd(table: "Table") -> str | None:
     if not names:
         return None
     name = names[0]
-    ucd = _column_ucd(table, name)
-    if any(fragment in ucd for fragment in LABEL_UCD_FRAGMENTS):
+    if _column_ucd(table, name):
         return None
     column = table[name]
     if column.info.meta is None:
