@@ -124,3 +124,11 @@ def test_unlinked_photometry_is_not_reported_and_ingest_keeps_everything():
     volc = VOLightCurve(io.BytesIO(raw), strict=True)
     assert len(volc.table) == 1
     assert list(volc.calibration_problems()) == ["flux"]
+
+
+def test_missing_zero_point_flux_is_not_compared_with_the_column_unit():
+    """Without a zero-point flux the only finding is that it is missing."""
+    from volightcurve import PhotCal
+
+    problems = PhotCal(zp_mag=0.0).conversion_problems(flux_unit="ct / s")
+    assert len(problems) == 1 and "(zp_flux) is missing" in problems[0]

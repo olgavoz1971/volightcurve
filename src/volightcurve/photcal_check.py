@@ -132,7 +132,9 @@ def inspect_conversion_photcal(
             "column before converting."
         )
 
-    if flux_unit is not None and flux_zp_unit is not None:
+    # Without a zero-point flux and its unit there is nothing to compare with.
+    no_zero_point_flux = zp_flux is None and zp_flux_unit in (None, "")
+    if flux_unit is not None and flux_zp_unit is not None and not no_zero_point_flux:
         column = _as_unit(flux_unit)
         if column is None:
             problems.append(

@@ -7,9 +7,17 @@ replace the old ``photcal_defaults`` constants (module removed).
 The values (agreed in Ticket 32): for observers' files with calibrated magnitudes,
 Vega magnitudes and a relative flux without a physical unit (a magnitude-0 star has flux
 1), and for hand-made legacy data a heliocentric UTC time with origin 0.
+
+``suggested_error_pairs`` guesses from column names which error belongs to which column. It
+is not a VO way (``docs/conventions.md``, section 4).
 """
 
 from __future__ import annotations
+
+import re
+
+from volightcurve.column_links import AMBIGUOUS, columns_in_group, error_link
+from volightcurve.columns import get_error_colnames, get_flux_colnames, get_mag_colnames
 
 # Why each suggestion exists, for display next to the value.
 SUGGESTION_REASONS: dict[str, str] = {
@@ -95,4 +103,82 @@ def suggestions_for_missing(volc) -> dict:
             calibration[column] = absent
     if calibration:
         result["calibration"] = calibration
+    return result
+
+
+# Words that make a column name the name of an error.
+_ERROR_WORDS = ("uncertainty", "uncert", "error", "sigma", "err", "unc")
+
+
+def _names_without_error_word(name: str) -> set[str]:
+    """Lists what is left of a column name without one error word.
+
+    Upper and lower case and the separators do not count: ``af_flux_error``, ``AF_FLUX_ERR``
+    and ``af_fluxerr`` all give ``af flux``. A leading ``e_`` is an error word too (VizieR).
+
+    Args:
+        name (str): Column name.
+
+    Returns:
+        set[str]: Possible names of the value column (words joined by a space); empty when
+            the name has no error word.
+    """
+    words = _words(name)
+    found = set()
+    for index, word in enumerate(words):
+        if word in _ERROR_WORDS or (index == 0 and word == "e"):
+            found.add(" ".join(words[:index] + words[index + 1 :]))
+            continue
+        for part in _ERROR_WORDS:
+            for rest in (word.removesuffix(part), word.removeprefix(part)):
+                if rest != word:
+                    found.add(" ".join(words[:index] + [rest] + words[index + 1 :]))
+    return found - {""}
+
+
+def _words(name: str) -> list[str]:
+    """Splits a column name into lower-case words at every other character."""
+    return [word for word in re.split(r"[^a-z0-9]+", name.lower()) if word]
+
+
+def suggested_error_pairs(volc) -> dict[str, dict]:
+    """Suggests from the column names which error belongs to which column. Changes nothing.
+
+    Looks only at flux and magnitude columns whose ``error_link`` is ambiguous: the file does
+    not say which error belongs to them. An error is suggested when its name is the name of
+    the column plus an error word (``af_flux`` and ``af_flux_error``). When several errors fit
+    a column, or an error fits several columns, nothing is suggested for them.
+
+    Args:
+        volc (VOLightCurve): The curve to look at.
+
+    Returns:
+        dict: Column name to ``{"error": error column name, "problem": why the file does not
+            say it, "reason": why this error is suggested}``.
+    """
+    result: dict[str, dict] = {}
+    for base_ucd, values in (
+        ("phot.flux", get_flux_colnames(volc.table)),
+        ("phot.mag", get_mag_colnames(volc.table)),
+    ):
+        links = {name: error_link(volc, name) for name in values}
+        unclear = [name for name, link in links.items() if link.how == AMBIGUOUS]
+        errors = get_error_colnames(volc.table, base_ucd=base_ucd)
+        fits: dict[str, list[str]] = {}
+        for value in unclear:
+            group = columns_in_group(volc, value)
+            # The errors the column can have: those of its group, else those in no group.
+            candidates = [name for name in errors if name in group] or [
+                name for name in errors if volc.photdms.get(name) is None
+            ]
+            stem = " ".join(_words(value))
+            fits[value] = [name for name in candidates if stem in _names_without_error_word(name)]
+        for value, names in fits.items():
+            if len(names) != 1 or sum(names[0] in other for other in fits.values()) != 1:
+                continue
+            result[value] = {
+                "error": names[0],
+                "problem": links[value].reason,
+                "reason": f"The name {names[0]!r} is {value!r} with a word for an error.",
+            }
     return result

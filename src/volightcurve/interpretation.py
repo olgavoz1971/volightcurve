@@ -184,6 +184,45 @@ def _promote_to_vo_standards(table):
     return table
 
 
+_ERROR_NAME_PARTS = ("err", "uncert", "sigma")
+
+
+def _mark_flux_error_of_phot(table) -> None:
+    """Marks ``flux_error`` as the magnitude error of ``phot`` (non-VOTable files only).
+
+    Observers' files often have the columns ``jd phot flux_error``. ``phot`` is read as a
+    magnitude, so ``flux_error`` is its error in spite of the name. Done only when
+    ``flux_error`` has no declared UCD and no unit other than a magnitude, and when the table
+    has no other photometry and no other error column. The guess is recorded in the table
+    description. Must run before ``_promote_to_vo_standards``, which would read the name as
+    a flux error.
+
+    Args:
+        table (astropy.table.Table): Table to change in place.
+    """
+    by_name = {name.lower(): name for name in table.colnames}
+    phot, error = by_name.get("phot"), by_name.get("flux_error")
+    if phot is None or error is None or not is_magnitude_phot_column(table, phot):
+        return
+    unit = table[error].unit
+    if _column_ucd(table, error) or (unit is not None and unit != u.mag):
+        return
+    for name in table.colnames:
+        if name in (phot, error):
+            continue
+        text = f"{name.lower()} {_column_ucd(table, name)}"
+        if any(part in text for part in ("mag", "flux", "phot", "stat.error", *_ERROR_NAME_PARTS)):
+            return
+    column = table[error]
+    column.unit = u.mag
+    column.info.meta = {**(column.info.meta or {}), "ucd": "stat.error;phot.mag"}
+    add_interpretation_note(
+        table,
+        "from column names",
+        [f"column {error} was taken as the magnitude error of {phot}, with the unit mag"],
+    )
+
+
 def _pickup_jd0_from_table(table):
     """Parses metadata comments to locate the time origin value (JD0).
 
@@ -485,6 +524,7 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     from volightcurve.io_meta import merge_calibration_sources
 
     volc.table = _recover_lc_colnames(volc.table)
+    _mark_flux_error_of_phot(volc.table)
     volc.table = _promote_to_vo_standards(volc.table)
     if volc.table.meta is None:
         volc.table.meta = {}

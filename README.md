@@ -325,7 +325,8 @@ photcal groups: an error belongs to the flux (or magnitude) in the same group. T
 our convention, built on VOTable 1.5, section 4.9. Ask ``volc.error_link("flux")`` and
 ``volc.time_link("flux")``: they give the column, or ``None`` with the reason. All such rules and their sources are
 in [docs/conventions.md](docs/conventions.md). If the groups do not give the pairs, do
-not pair the columns by order or by name.
+not pair the columns by order or by name. ``suggested_error_pairs(volc)`` proposes pairs
+from the names, with the reason; show them to the user, who decides.
 
 ## Non-VOTable formats (``.dat``, CSV, ECSV)
 

@@ -109,13 +109,18 @@ VO way, so it is separate code, and its results are never mixed with the rules a
 
 | Situation | What happens |
 |---|---|
-| VOTable whose groups do not give the pairs (rule 3.3) | First the problem is reported. Then pairs may be **suggested** from the names, with the reason. The user accepts or refuses. *Planned*, in `suggestions.py` |
+| VOTable whose groups do not give the pairs (rule 3.3) | First the problem is reported. Then pairs may be **suggested** from the names, with the reason. The user accepts or refuses. Code: `suggestions.suggested_error_pairs` |
 | Other formats (`.dat`, CSV, ECSV) | These cannot declare pairs, so reading them is always guessing. The guess is **applied** when the file is read, and written down in the table description. Code: `interpretation.py`; names: [io_contract.md](io_contract.md), sections 4b and 5 |
 
 Example of the first: the genuine Gaia DR4 `EPOCH_PHOTOMETRY_CCD` file has `af_flux`,
 `af_flux_error`, `sm_flux`, `sm_flux_error`, `af_mag`, `sm_mag` and two times in one
-photcal group. The names suggest an `af_` set and an `sm_` set.
+photcal group. `suggested_error_pairs` gives `af_flux` with `af_flux_error` and `sm_flux`
+with `sm_flux_error`. It looks only at columns whose error is ambiguous, and an error fits
+when its name is the name of the column plus a word for an error. When more than one pair
+is possible, nothing is suggested. Times are not suggested yet.
 
 Example of the second: a `.dat` file with the columns `jd phot flux_error`. `phot` is
-read as a magnitude, so `flux_error`, the only error in the file, is its error.
-*Planned* here; the host application does it today.
+read as a magnitude, so `flux_error`, the only error in the file, is its error: it gets
+the UCD `stat.error;phot.mag` and the unit mag, and rule 3.4 pairs them. Not done when the
+file has another photometry or error column, or declares a UCD or another unit for
+`flux_error`.

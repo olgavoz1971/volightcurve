@@ -180,6 +180,8 @@ When several columns share one role, see §8 (``mag-1``, ``mag-2``, …).
 2. Explicit ``flux`` / ``flux_err`` → flux.
 3. Ambiguous cases → default **magnitude**.
 4. Never infer domain from ``ZP_*`` alone.
+5. ``flux_error`` next to ``phot`` (read as a magnitude) is the magnitude error, when it is
+   the only error and ``phot`` the only photometry: see ``conventions.md``, section 4.
 
 ## 6. Time-origin contract
 

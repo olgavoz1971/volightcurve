@@ -69,6 +69,7 @@ from .interpretation import (
 from .suggestions import (
     SUGGESTION_REASONS,
     suggested_calibration,
+    suggested_error_pairs,
     suggested_time_system,
     suggestions_for_missing,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "correct_votable_units",
     "SUGGESTION_REASONS",
     "suggested_calibration",
+    "suggested_error_pairs",
     "suggested_time_system",
     "suggestions_for_missing",
     "UnitReport",

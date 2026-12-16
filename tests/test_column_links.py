@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
 import pytest
 from astropy.table import Column, Table
 
-from volightcurve import PhotCal, PhotDM, VOLightCurve
+from volightcurve import PhotCal, PhotDM, VOLightCurve, read_lightcurve, suggested_error_pairs
 
 _UCDS = {
     "time": "time.epoch",
@@ -124,3 +126,87 @@ def test_one_flux_and_one_magnitude_with_errors_in_one_group_are_not_reported():
 def test_two_fluxes_in_two_equal_groups_are_not_reported():
     problems = _volc(_TWO, [["a", "b"], ["c", "d"]]).calibration_problems()
     assert not any("at most one" in text for texts in problems.values() for text in texts)
+
+
+# --- Guesses from names (docs/conventions.md, section 4): suggested, never applied ---------
+
+
+def _pairs(volc) -> dict[str, str]:
+    return {column: found["error"] for column, found in suggested_error_pairs(volc).items()}
+
+
+def test_pairs_are_suggested_from_names_for_an_ambiguous_group():
+    """The genuine Gaia DR4 CCD layout: SM and AF columns in one group."""
+    kinds = {f"{p}_{k}": k for p in ("sm", "af") for k in ("time", "flux", "flux_error", "mag")}
+    volc = _volc(kinds, [list(kinds)])
+    before = dict(volc.photdms)
+    assert _pairs(volc) == {"sm_flux": "sm_flux_error", "af_flux": "af_flux_error"}
+    found = suggested_error_pairs(volc)["af_flux"]
+    assert "2 flux columns" in found["problem"] and "'af_flux_error'" in found["reason"]
+    assert volc.photdms == before and volc.error_link("af_flux").how == "ambiguous"
+
+
+@pytest.mark.parametrize(
+    "errors",
+    [("flux_err", "flux2_err"), ("FLUXERR", "FLUX2ERR"), ("e_flux", "e_flux2"), ("sigma_flux", "sigma-flux2")],
+)
+def test_spellings_of_error_names(errors):
+    volc = _volc({"flux": "flux", "flux2": "flux", errors[0]: "flux_error", errors[1]: "flux_error"})
+    assert _pairs(volc) == {"flux": errors[0], "flux2": errors[1]}
+
+
+def test_numbered_columns_of_our_own_text_files():
+    kinds = {"mag-1": "mag", "mag-2": "mag", "mag_err-1": "mag_error", "mag_err-2": "mag_error"}
+    assert _pairs(_volc(kinds)) == {"mag-1": "mag_err-1", "mag-2": "mag_err-2"}
+
+
+def test_nothing_is_suggested_when_unclear_or_when_the_file_answers():
+    two_fit = {"flux": "flux", "flux2": "flux", "flux_err": "flux_error", "flux_sigma": "flux_error"}
+    assert _pairs(_volc(two_fit)) == {}
+    # One error for two columns whose names differ only in the separator.
+    assert _pairs(_volc({"a_b": "flux", "a-b": "flux", "a_b_err": "flux_error"})) == {}
+    assert _pairs(_volc({"x": "flux", "y": "flux", "z": "flux_error"})) == {}
+    declared = {"flux": "flux", "flux2": "flux", "flux_err": "flux_error", "flux2_err": "flux_error"}
+    assert _pairs(_volc(declared, [["flux", "flux2_err"], ["flux2", "flux_err"]])) == {}
+
+
+def _read_text(text: str, filename: str = "curve.dat") -> VOLightCurve:
+    return read_lightcurve(io.BytesIO(text.encode()), filename=filename)
+
+
+@pytest.mark.parametrize(
+    "text, filename",
+    [
+        ("# jd phot flux_error label\n2459000.0 12.1 0.01 a\n2459001.0 12.2 0.02 b\n", "curve.dat"),
+        ("jd,phot,flux_error\n2459000.0,12.1,0.01\n2459001.0,12.2,0.02\n", "curve.csv"),
+    ],
+)
+def test_flux_error_of_phot_in_a_text_file_is_a_magnitude_error(text, filename):
+    volc = _read_text(text, filename)
+    assert (volc.error_link("phot").column, volc.error_link("phot").how) == ("flux_error", "only_one")
+    assert volc.table["flux_error"].info.meta["ucd"] == "stat.error;phot.mag"
+    assert str(volc.table["flux_error"].unit) == "mag"
+    description = volc.table.meta["description"]
+    assert "column flux_error was taken as the magnitude error of phot" in description
+    assert "stat.error;phot.flux" not in description
+
+
+@pytest.mark.parametrize("extra", ["flux", "mag", "other_err"])
+def test_flux_error_stays_a_flux_error_next_to_another_column(extra):
+    volc = _read_text(f"jd,phot,{extra},flux_error\n2459000.0,12.1,5.0,0.01\n", "curve.csv")
+    assert volc.table["flux_error"].info.meta["ucd"] == "stat.error;phot.flux"
+
+
+def test_flux_error_of_phot_is_not_guessed_for_a_declared_flux_or_a_votable():
+    table = Table({"jd": [2459000.0], "phot": [5.0], "flux_error": [0.1]})
+    table["phot"].info.meta = {"ucd": "phot.flux"}
+    assert VOLightCurve.from_table(table).table["flux_error"].info.meta["ucd"] == "stat.error;phot.flux"
+    table = Table({"jd": [2459000.0], "phot": [12.0], "flux_error": [0.1]})
+    table["flux_error"].info.meta = {"ucd": "stat.error;phot.flux"}
+    assert VOLightCurve.from_table(table).table["flux_error"].info.meta["ucd"] == "stat.error;phot.flux"
+    raw = b"""<?xml version="1.0"?><VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+<RESOURCE><TABLE><FIELD name="jd" datatype="double"/><FIELD name="phot" datatype="double"/>
+<FIELD name="flux_error" datatype="double"/><DATA><TABLEDATA><TR><TD>2459000</TD><TD>12</TD><TD>0.1</TD></TR>
+</TABLEDATA></DATA></TABLE></RESOURCE></VOTABLE>"""
+    volc = VOLightCurve(io.BytesIO(raw))
+    assert volc.error_link("phot").column is None
