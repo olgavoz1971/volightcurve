@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 
+import pytest
 from gavo.votable import votparse
 
 from volightcurve import VOLightCurve
@@ -209,10 +210,36 @@ def test_group_side_wins_over_a_disagreeing_ref_and_is_reported():
     }
 
 
-def test_fieldref_names_the_field_id_and_links_the_field_name():
-    volc = _read(_votable([("cal", "photcal", "F/A.x", ["col1"])], [("col1", "mag_g", None)]))
-    assert _filter_of(volc, "mag_g") == "F/A.x"
-    assert "col1" not in volc.photdms
+@pytest.mark.parametrize("field_id, name", [("col1", "mag_g"), ("G_MAG", "G_MAG"), ("x1", "G MAG")])
+@pytest.mark.parametrize("by_fieldref", [True, False])
+def test_the_link_is_stored_under_the_column_of_the_table(field_id, name, by_fieldref):
+    """Astropy names the column by the FIELD ID; the link has that name, in the same case."""
+    group = ("cal", "photcal", "F/A.x", [field_id] if by_fieldref else [])
+    volc = _read(_votable([group], [(field_id, name, None if by_fieldref else "cal")]))
+    assert field_id in volc.table.colnames
+    assert list(volc.photdms) == [field_id]
+    assert _filter_of(volc, field_id) == "F/A.x"
+
+
+def test_names_that_differ_only_in_case_keep_their_own_group():
+    volc = _read(_votable(
+        [("a", "photcal", "F/A.x", ["MAG"]), ("b", "photcal", "F/B.x", ["mag"])],
+        [("MAG", "MAG", None), ("mag", "mag", None)],
+    ))
+    assert (_filter_of(volc, "MAG"), _filter_of(volc, "mag")) == ("F/A.x", "F/B.x")
+    assert volc.photdm_link_conflicts == []
+
+
+def test_columns_of_another_table_get_no_link():
+    """Two tables with a column ``mag`` each: only the group of the table in use counts."""
+    groups = [("a", "photcal", "F/A.x", ["mag_a"]), ("b", "photcal", "F/B.x", ["mag_b"])]
+    text = _votable(groups, [("mag_a", "mag", None)]).decode()
+    table = text[text.index("<TABLE"):text.index("</TABLE>") + len("</TABLE>")]
+    second = table.replace("mag_a", "mag_b").replace('ID="time"', 'ID="time_b"').replace('ID="obs_time"', 'ID="obs_time_b"')
+    raw = text.replace(table, table + second).encode()
+    volc = VOLightCurve(io.BytesIO(raw), strict=True, table_id=1)
+    assert list(volc.photdms) == ["mag_b"] and _filter_of(volc, "mag_b") == "F/B.x"
+    assert volc.photdm_link_conflicts == []
 
 
 def test_extract_photdm_keeps_returning_the_links_only():

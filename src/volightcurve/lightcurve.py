@@ -48,6 +48,7 @@ from volightcurve.columns import (
     is_mag_column,
     list_label_candidates,
     print_col_ucd,
+    is_snr_column,
 )
 from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from volightcurve.votable_reader import (
@@ -324,7 +325,7 @@ class VOLightCurve:
         self.infos = _declared_infos(astro_tree, selected_table)
 
         gavo_tree = _gavo_votable_metadata_tree(payload)
-        _apply_gavo_votable_metadata(self, gavo_tree)
+        _apply_gavo_votable_metadata(self, gavo_tree, selected_table)
 
         from volightcurve.interpretation import interpret
 
@@ -567,8 +568,9 @@ class VOLightCurve:
 
         - a link to a column that is not in the table (names must match exactly, as
           every other call looks them up);
-        - a link to a column that is neither a flux or magnitude column nor the error
-          of one (by UCD);
+        - a link to a column that is neither a flux or magnitude column, nor the error
+          of one, nor a signal-to-noise ratio (by UCD);
+        - a signal-to-noise ratio with a unit;
         - a link without a ``PhotCal``;
         - everything ``conversion_problems`` reports for the column: missing zero
           points, a zero-point unit that does not parse, a column without a unit, a
@@ -625,11 +627,15 @@ class VOLightCurve:
                 problems = photdm.photcal.conversion_problems(
                     flux_unit=unit, flux_column_has_no_unit=unit is None
                 )
+            elif is_snr_column(self.table, column):
+                problems = []
+                if unit is not None and unit != u.dimensionless_unscaled:
+                    problems = [f"Column {column!r} is a signal-to-noise ratio (UCD stat.snr) but has the unit {unit}."]
             else:
                 ucd = (self.table[column].info.meta or {}).get("ucd")
                 problems = [
                     f"Column {column!r} has a calibration but is not a flux or magnitude "
-                    f"column, nor the error of one (UCD {ucd!r})."
+                    f"column, nor the error or signal-to-noise ratio of one (UCD {ucd!r})."
                 ]
             if problems:
                 findings[column] = problems
@@ -834,7 +840,7 @@ class VOLightCurve:
         snrs = [
             name
             for name in group
-            if _column_ucd(self.table, name).split(";")[0].strip() == "stat.snr"
+            if is_snr_column(self.table, name)
         ]
 
         def values(name):
@@ -1336,7 +1342,7 @@ _MOVED_TO_SPLIT_MODULES = {
         "PhotometryFilter", "PhotCal", "PhotDM", "CooSys", "TimeSys",
     ),
     "volightcurve.votable_reader": (
-        "_apply_gavo_votable_metadata", "_normalize_photdm_column_key",
+        "_apply_gavo_votable_metadata",
         "_link_photdm_field_refs", "_declared_float", "_declared_text",
         "extract_photdm", "_list_votable_table_ids", "_read_votable_payload",
         "_clean_text", "_declared_infos", "_gavo_votable_metadata_tree",

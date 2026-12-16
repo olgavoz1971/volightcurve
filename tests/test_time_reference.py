@@ -14,6 +14,7 @@ from volightcurve.time_reference import (
     extract_timesys_metadata_from_gavo,
     extract_timesys_registry_from_gavo,
     normalise_table_epoch_to_absolute_jd,
+    resolve_observation_timesys,
     time_offset_to_absolute_jd,
 )
 
@@ -62,3 +63,22 @@ def test_normalise_epoch_inherits_obs_time_timesys_when_unreferenced():
         volc.table.meta["epoch"],
     )
     assert absolute == pytest.approx(2455197.5 + 2207.1263399818404)
+
+
+@pytest.mark.parametrize("field_id", [None, "btjd", "col1"])
+def test_time_column_keeps_its_timesys_when_the_field_id_differs_from_the_name(field_id):
+    """Astropy names the column by the FIELD ID; the first TIMESYS must not be taken instead."""
+    ident = f'ID="{field_id}" ' if field_id else ""
+    raw = f"""<?xml version="1.0"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3"><RESOURCE type="results">
+<TIMESYS ID="a" timeorigin="2400000.5" timescale="UTC" refposition="TOPOCENTER"/>
+<TIMESYS ID="b" timeorigin="2457000" timescale="TDB" refposition="BARYCENTER"/>
+<TABLE name="t">
+<FIELD {ident}name="btjd" datatype="double" unit="d" ucd="time.epoch" ref="b"/>
+<FIELD name="mag" datatype="double" unit="mag" ucd="phot.mag"/>
+<DATA><TABLEDATA><TR><TD>1000</TD><TD>1</TD></TR></TABLEDATA></DATA>
+</TABLE></RESOURCE></VOTABLE>""".encode()
+    volc = VOLightCurve(io.BytesIO(raw), strict=True)
+    assert volc.field_timesys_ref == {field_id or "btjd": "b"}
+    timesys = resolve_observation_timesys(volc)
+    assert (timesys.timescale, timesys.timeorigin) == ("TDB", 2457000.0)

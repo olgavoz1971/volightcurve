@@ -254,8 +254,32 @@ def test_table_params_are_written_as_given_and_duplicates_are_refused():
         )
 
 
+def test_writer_keeps_a_signal_to_noise_column_in_the_group_it_is_linked_to():
+    """As in Gaia DR4, where ``g_flux_over_error`` is in the group of ``g_flux``."""
+    from fixtures_votable import annotate_vo_roles
+    from volightcurve import PhotCal, PhotDM, VOLightCurve
+
+    table = Table()
+    table["obs_time"] = np.array([59000.1, 59000.2])
+    table["FLUX"] = np.array([12.5, 12.6])
+    table["FLUX"].info.meta = {"ucd": "phot.flux"}
+    table["FLUX"].unit = "Jy"
+    table["SNR"] = np.array([50.0, 51.0])
+    table["SNR"].info.meta = {"ucd": "stat.snr;phot.flux"}
+    photdm = PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))
+    out = io.BytesIO()
+    write_vo_lightcurve(
+        out, annotate_vo_roles(table), table_name="t", timeorigin=2400000.5,
+        photdms={"FLUX": photdm, "SNR": photdm},
+    )
+    out.seek(0)
+    volc = VOLightCurve(out, strict=True)
+    assert volc.columns_in_group("FLUX") == ["FLUX", "SNR"]
+    assert volc.calibration_problems() == {}
+
+
 def test_writer_gives_no_photcal_group_to_a_non_measurement_column():
-    """A signal-to-noise column keeps its UCD but is not linked to any photcal group."""
+    """A signal-to-noise column the caller does not link keeps its UCD and has no group."""
     from fixtures_votable import annotate_vo_roles
     from volightcurve import PhotCal, PhotDM
 

@@ -68,16 +68,19 @@ PhotCal groups (`docs/known_issues.md`, issue 2) move there. Correct the README.
    (UCD `stat.error;phot.mag`) and says so in the table description. Rule 3.4 of
    `docs/conventions.md` then pairs them.
 
-**To decide:**
-
-- How the host shows a pairing problem and lets the user accept a suggestion.
+10. The host opens a light curve with a pairing problem without error bars and shows the
+    reason. The suggested error is shown next to it, with a button to accept it. It is
+    valid for the open light curve only, and the exported file says that the user chose it.
+11. Ambiguous time: the host takes the first time column and says so.
+12. Bare error names (`err`, `sigma`, ...) in a non-VOTable file: the reading gives them the
+    kind of the only photometry column and says so in the table description.
 
 **Steps:** (1) `docs/conventions.md` and README (written 2026-12-16); (2) the links
 module `column_links.py` with tests, and `derive_mag_error` on it (done 2026-12-16);
 (3) the check in `calibration_problems()` (done 2026-12-16); (4) the guesses:
 `suggestions.suggested_error_pairs` and the non-VOTable reading (done 2026-12-16,
-without suggestions for times); (5) the host: use them and remove its three functions. Each step
-is discussed first.
+without suggestions for times); (5) the host uses them, and its three functions are removed
+(done 2026-12-16).
 
 ## A column name with "mag" in it is taken for a magnitude (opened 2026-12-16)
 

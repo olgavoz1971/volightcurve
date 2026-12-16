@@ -97,11 +97,19 @@ def test_error_column_is_judged_with_the_units_of_its_kind():
 
 
 def test_link_to_a_column_that_is_not_photometry_is_reported():
-    raw = _votable([("flux", "phot.flux", "Jy", True), ("snr", "stat.snr", None, True)])
+    raw = _votable([("flux", "phot.flux", "Jy", True), ("n_obs", "meta.number", None, True)])
     problems = _problems(raw)
-    assert list(problems) == ["snr"]
-    assert "not a flux or magnitude column" in problems["snr"][0]
-    assert "'stat.snr'" in problems["snr"][0]
+    assert list(problems) == ["n_obs"]
+    assert "not a flux or magnitude column" in problems["n_obs"][0]
+    assert "'meta.number'" in problems["n_obs"][0]
+
+
+def test_signal_to_noise_ratio_may_be_in_the_group_but_has_no_unit():
+    """Gaia DR4 lists ``g_flux_over_error`` in the PHOTCAL GROUP of ``g_flux``."""
+    flux = ("flux", "phot.flux", "Jy", True)
+    assert _problems(_votable([flux, ("snr", "stat.snr;phot.flux", None, True)])) == {}
+    problems = _problems(_votable([flux, ("snr", "stat.snr;phot.flux", "Jy", True)]))
+    assert list(problems) == ["snr"] and "has the unit Jy" in problems["snr"][0]
 
 
 def test_link_to_a_missing_column_is_reported():

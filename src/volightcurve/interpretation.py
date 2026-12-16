@@ -185,42 +185,74 @@ def _promote_to_vo_standards(table):
 
 
 _ERROR_NAME_PARTS = ("err", "uncert", "sigma")
+# Names of an error that do not say whether it is of a flux or of a magnitude.
+_BARE_ERROR_NAMES = frozenset(
+    {"err", "error", "errors", "sigma", "uncert", "uncertainty", "phot_err", "phot_error"}
+)
 
 
-def _mark_flux_error_of_phot(table) -> None:
-    """Marks ``flux_error`` as the magnitude error of ``phot`` (non-VOTable files only).
+def _photometry_kind(table, name: str) -> str | None:
+    """Tells from the UCD, else from the name, what a photometry column is.
 
-    Observers' files often have the columns ``jd phot flux_error``. ``phot`` is read as a
-    magnitude, so ``flux_error`` is its error in spite of the name. Done only when
-    ``flux_error`` has no declared UCD and no unit other than a magnitude, and when the table
-    has no other photometry and no other error column. The guess is recorded in the table
-    description. Must run before ``_promote_to_vo_standards``, which would read the name as
-    a flux error.
+    Args:
+        table (astropy.table.Table): The table.
+        name (str): Column name.
+
+    Returns:
+        str or None: ``"mag"``, ``"flux"``, or ``None`` when it is neither.
+    """
+    ucd, name_low = _column_ucd(table, name), name.lower()
+    if ucd:
+        return "mag" if "phot.mag" in ucd else "flux" if "phot.flux" in ucd else None
+    if name_low == "phot":
+        return "mag" if is_magnitude_phot_column(table, name) else "flux"
+    return "mag" if "mag" in name_low else "flux" if "flux" in name_low else None
+
+
+def _mark_error_with_unclear_name(table) -> None:
+    """Marks the only error column when its name does not say what it belongs to.
+
+    For files that are not VOTables. Two cases from observers' files:
+
+    - a bare name: ``jd mag err``. The error gets the kind of the photometry column;
+    - ``jd phot flux_error``: ``phot`` is read as a magnitude, so ``flux_error`` is its error
+      in spite of the name.
+
+    Done only when the table has one photometry column and one error column, and the error
+    is numeric, has no declared UCD and no unit that contradicts a magnitude. A magnitude
+    error without a unit gets the unit mag; the unit of a flux is never guessed. The guess is
+    recorded in the table description. Must run before ``_promote_to_vo_standards``, which
+    would read ``flux_error`` as a flux error and ``err`` as nothing.
 
     Args:
         table (astropy.table.Table): Table to change in place.
     """
-    by_name = {name.lower(): name for name in table.colnames}
-    phot, error = by_name.get("phot"), by_name.get("flux_error")
-    if phot is None or error is None or not is_magnitude_phot_column(table, phot):
-        return
-    unit = table[error].unit
-    if _column_ucd(table, error) or (unit is not None and unit != u.mag):
-        return
+    errors, values = [], []
     for name in table.colnames:
-        if name in (phot, error):
-            continue
-        text = f"{name.lower()} {_column_ucd(table, name)}"
-        if any(part in text for part in ("mag", "flux", "phot", "stat.error", *_ERROR_NAME_PARTS)):
+        ucd, name_low = _column_ucd(table, name), name.lower()
+        if "stat.error" in ucd or any(part in name_low for part in _ERROR_NAME_PARTS):
+            errors.append(name)
+        elif any(part in f"{name_low} {ucd}" for part in ("mag", "flux", "phot")):
+            values.append(name)
+    if len(errors) != 1 or len(values) != 1:
+        return
+    error, value = errors[0], values[0]
+    kind = _photometry_kind(table, value)
+    name_low, column = error.lower(), table[error]
+    flux_error_of_phot = name_low == "flux_error" and value.lower() == "phot" and kind == "mag"
+    if kind is None or not (name_low in _BARE_ERROR_NAMES or flux_error_of_phot):
+        return
+    if _column_ucd(table, error) or column.dtype.kind not in "iuf":
+        return
+    if kind == "mag":
+        if column.unit is not None and column.unit != u.mag:
             return
-    column = table[error]
-    column.unit = u.mag
-    column.info.meta = {**(column.info.meta or {}), "ucd": "stat.error;phot.mag"}
-    add_interpretation_note(
-        table,
-        "from column names",
-        [f"column {error} was taken as the magnitude error of {phot}, with the unit mag"],
-    )
+        column.unit = u.mag
+        item = f"column {error} was taken as the magnitude error of {value}, with the unit mag"
+    else:
+        item = f"column {error} was taken as the flux error of {value}"
+    column.info.meta = {**(column.info.meta or {}), "ucd": f"stat.error;phot.{kind}"}
+    add_interpretation_note(table, "from column names", [item])
 
 
 def _pickup_jd0_from_table(table):
@@ -524,7 +556,7 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     from volightcurve.io_meta import merge_calibration_sources
 
     volc.table = _recover_lc_colnames(volc.table)
-    _mark_flux_error_of_phot(volc.table)
+    _mark_error_with_unclear_name(volc.table)
     volc.table = _promote_to_vo_standards(volc.table)
     if volc.table.meta is None:
         volc.table.meta = {}

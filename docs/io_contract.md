@@ -182,6 +182,8 @@ When several columns share one role, see §8 (``mag-1``, ``mag-2``, …).
 4. Never infer domain from ``ZP_*`` alone.
 5. ``flux_error`` next to ``phot`` (read as a magnitude) is the magnitude error, when it is
    the only error and ``phot`` the only photometry: see ``conventions.md``, section 4.
+6. An error with a bare name (``err``, ``error``, ``sigma``, ...) gets the domain of the
+   photometry column, under the same condition.
 
 ## 6. Time-origin contract
 

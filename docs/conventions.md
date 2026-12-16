@@ -28,7 +28,7 @@ The kind comes from the UCD, never from the name.
 | time | contains `time.epoch` | `get_time_colnames` |
 | flux, magnitude | contains `phot.flux`, `phot.mag`; not an error, not a statistic | `get_flux_colnames`, `get_mag_colnames` |
 | flux error, magnitude error | the same with `stat.error` | `get_flux_error_colnames`, `get_mag_error_colnames` |
-| signal-to-noise ratio | first word is `stat.snr` | used by `derive_mag_error` |
+| signal-to-noise ratio | first word is `stat.snr` | `columns.is_snr_column`; used by `derive_mag_error` |
 
 The UCD words are **IVOA**. That we search for them anywhere in the UCD is **ours**.
 Code: `src/volightcurve/columns.py`.
@@ -54,17 +54,19 @@ followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
 | # | Rule | Mark |
 |---|---|---|
 | 2.1 | A GROUP is a photcal group when its `name` is `photcal` in any case (`PHOTCAL` as the Note and Gaia DR4 write it; `photcal` as this package writes it, against the Note). The utype is not used | **IVOA** (the Note) for the name, **ours** for "any case" |
-| 2.2 | Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD `ID`; the column is that FIELD's `name` when the ID is found | **IVOA** (VOTable 1.5) |
+| 2.2 | Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD `ID`; the link is stored under that FIELD's column in the table, with the exact spelling. Astropy names the column by the FIELD `ID` (made from the `name` when there is no `ID`) | **IVOA** (VOTable 1.5) for the link |
 | 2.3 | A column that no GROUP lists is linked through its `FIELD/@ref` (Gaia DR3 ARI) | **IVOA** (the Note) |
 | 2.4 | A column listed by two or more photcal groups is linked to none | **Ours** |
 | 2.5 | A column listed by one GROUP whose `FIELD/@ref` names another photcal group keeps the GROUP that lists it | **Ours** |
+| 2.6 | A signal-to-noise ratio is written in the photcal group of its flux when the caller links it (`photdms`). Like an error, it has no calibration of its own; the group says which flux it belongs to. A column that is not linked is written without a group | **Ours**; Gaia DR4 does this (`g_flux_over_error` is in the group of `g_flux`) |
 
 Cases 2.4 and 2.5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
 by `VOLightCurve.calibration_problems()`; nothing else changes. When both links name
 the same GROUP (what this package writes), there is no conflict.
 
 Every column a GROUP lists is linked, also time, signal-to-noise and count columns.
-`calibration_problems()` reports those links ("not a flux or magnitude column").
+`calibration_problems()` reports the links of time and count columns ("not a flux or
+magnitude column"), and a signal-to-noise ratio only when it has a unit.
 
 Code: `votable_reader._extract_photdm_links`. Tests: `tests/test_photcal_group_links.py`.
 In the light curve, two columns are in the same photcal group when they have the
@@ -121,6 +123,8 @@ is possible, nothing is suggested. Times are not suggested yet.
 
 Example of the second: a `.dat` file with the columns `jd phot flux_error`. `phot` is
 read as a magnitude, so `flux_error`, the only error in the file, is its error: it gets
-the UCD `stat.error;phot.mag` and the unit mag, and rule 3.4 pairs them. Not done when the
-file has another photometry or error column, or declares a UCD or another unit for
-`flux_error`.
+the UCD `stat.error;phot.mag` and the unit mag, and rule 3.4 pairs them. In the same way an
+error with a bare name (`jd mag err`; also `error`, `sigma`, `uncert`, `phot_err`) gets the
+kind of the photometry column. A flux error gets no unit, because the unit of a flux is
+never guessed. Not done when the file has another photometry or error column, or declares
+a UCD or a contradicting unit for the error.

@@ -210,3 +210,37 @@ def test_flux_error_of_phot_is_not_guessed_for_a_declared_flux_or_a_votable():
 </TABLEDATA></DATA></TABLE></RESOURCE></VOTABLE>"""
     volc = VOLightCurve(io.BytesIO(raw))
     assert volc.error_link("phot").column is None
+
+
+@pytest.mark.parametrize("name", ["err", "Error", "sigma", "uncert", "phot_err"])
+def test_error_with_a_bare_name_gets_the_kind_of_the_photometry(name):
+    volc = _read_text(f"# jd mag {name}\n2459000.0 12.1 0.01\n2459001.0 12.2 0.02\n")
+    assert volc.error_link("mag").column == name
+    assert str(volc.table[name].unit) == "mag"
+    assert volc.get_label_colnames() == []
+    assert f"column {name} was taken as the magnitude error of mag" in volc.table.meta["description"]
+
+    volc = _read_text(f"# jd flux {name}\n2459000.0 120.0 1.5\n2459001.0 121.0 1.5\n")
+    assert volc.error_link("flux").column == name
+    assert volc.table[name].unit is None  # the unit of a flux is never guessed
+
+
+def test_bare_error_name_next_to_two_magnitudes_is_not_guessed():
+    volc = _read_text("jd,Bmag,Vmag,err\n2459000.0,12.1,11.0,0.01\n", "curve.csv")
+    assert volc.error_link("Bmag").column is None and volc.error_link("Vmag").column is None
+
+
+def test_groups_of_columns_with_upper_case_names_are_found():
+    volc = _volc({"T": "time", "G_FLUX": "flux", "G_ERR": "flux_error", "B_FLUX": "flux", "B_ERR": "flux_error"})
+    for group in (("T", "G_FLUX", "G_ERR"), ("B_FLUX", "B_ERR")):
+        photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
+        volc.photdms.update({name: photdm for name in group})
+    assert volc.error_link("G_FLUX").column == "G_ERR"
+    assert volc.error_link("B_FLUX").column == "B_ERR"
+    assert volc.columns_in_group("G_FLUX") == ["T", "G_FLUX", "G_ERR"]
+
+
+def test_names_that_differ_only_in_case_are_two_columns():
+    volc = _volc({"MAG": "mag", "mag": "mag", "err": "mag_error"}, [["mag", "err"]])
+    assert volc.columns_in_group("MAG") == []
+    assert volc.error_link("mag").column == "err"

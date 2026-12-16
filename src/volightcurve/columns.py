@@ -70,6 +70,16 @@ def is_measurement_ucd(ucd: str) -> bool:
     return not (words & NON_MEASUREMENT_UCD_WORDS)
 
 
+def is_snr_ucd(ucd: str) -> bool:
+    """Tells whether a UCD describes a signal-to-noise ratio: its first word is ``stat.snr``."""
+    return ucd.split(";")[0].strip() == "stat.snr"
+
+
+def is_snr_column(table, colname: str) -> bool:
+    """Tells whether a column is a signal-to-noise ratio, by its UCD (``is_snr_ucd``)."""
+    return is_snr_ucd(_column_ucd(table, colname))
+
+
 def get_mag_colnames(table):
     """Retrieves names of columns containing primary magnitudes from the table, excluding error columns.
 

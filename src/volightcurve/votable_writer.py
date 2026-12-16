@@ -14,7 +14,7 @@ from volightcurve.vo_unit_codec import (
     to_wire,
 )
 
-from volightcurve.columns import DEFAULT_TIME_EPOCH_UCD, is_measurement_ucd
+from volightcurve.columns import DEFAULT_TIME_EPOCH_UCD, is_measurement_ucd, is_snr_ucd
 from volightcurve.model import PhotDM
 
 logger = logging.getLogger(__name__)
@@ -154,25 +154,28 @@ def _photcal_params_from_photdm(photdm) -> dict:
     return params
 
 
-def _photcal_group_specs(photdms: dict, phot_field_ids: list[str], error_field_ids: list[str]) -> list:
+def _photcal_group_specs(
+    photdms: dict, phot_field_ids: list[str], error_field_ids: list[str], snr_field_ids: list[str] = ()
+) -> list:
     """Groups table columns by the ``PhotDM`` object that describes them.
 
     Columns mapped to the same object share one group. Photometry columns that are not
-    mapped share one empty calibration. Error columns that are not mapped are left out.
+    mapped share one empty calibration. Error and signal-to-noise columns that are not mapped
+    are left out.
 
     Args:
-        photdms (dict): Column name to ``PhotDM`` (names compared case-insensitively).
+        photdms (dict): Column name to ``PhotDM`` (exact names).
         phot_field_ids (list[str]): Flux and magnitude columns in table order.
         error_field_ids (list[str]): Flux and magnitude error columns in table order.
+        snr_field_ids (list[str], optional): Signal-to-noise columns in table order.
 
     Returns:
         list: ``(group_id, params, columns)`` triples in table order.
     """
-    lowered = {str(key).lower(): value for key, value in photdms.items()}
     groups: dict[int, tuple[object, list[str]]] = {}
     unmapped: list[str] = []
-    for name in phot_field_ids + error_field_ids:
-        photdm = lowered.get(name.lower())
+    for name in [*phot_field_ids, *error_field_ids, *snr_field_ids]:
+        photdm = photdms.get(name)
         if photdm is None:
             if name in phot_field_ids:
                 unmapped.append(name)
@@ -482,6 +485,7 @@ def write_vo_lightcurve(
     # Preserve column UCDs. Link TIME-role fields to the TIMESYS we just wrote.
     phot_field_ids: list[str] = []
     error_field_ids: list[str] = []
+    snr_field_ids: list[str] = []
     time_field_ids: list[str] = []
     for f in tab.fields:
         f.ID = f.name
@@ -501,6 +505,8 @@ def write_vo_lightcurve(
                 error_field_ids.append(f.name)
             else:
                 phot_field_ids.append(f.name)
+        elif is_snr_ucd(ucd):
+            snr_field_ids.append(f.name)
 
     if not time_field_ids:
         raise ValueError(
@@ -528,7 +534,7 @@ def write_vo_lightcurve(
             group_specs.append((f"photcal_{shared_columns[0]}", flat_params, shared_columns))
         legacy_filter_name = filter_name
     else:
-        group_specs = _photcal_group_specs(photdms, phot_field_ids, error_field_ids)
+        group_specs = _photcal_group_specs(photdms, phot_field_ids, error_field_ids, snr_field_ids)
         legacy_filter_name = next(
             (params["filter_name"] for _, params, _ in group_specs if params["filter_name"]),
             None,

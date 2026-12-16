@@ -23,7 +23,7 @@ class TimesysMetadata:
 
     Attributes:
         registry (dict[str, TimeSys]): ``TIMESYS/@ID`` to parsed metadata.
-        field_refs (dict[str, str]): TABLE ``FIELD/@name`` to ``TIMESYS/@ID``.
+        field_refs (dict[str, str]): Table column to ``TIMESYS/@ID``.
         param_refs (dict[str, str | None]): TABLE ``PARAM/@name`` to optional ref.
         default_timesys (TimeSys): First ``TIMESYS`` element in document order.
     """
@@ -81,17 +81,20 @@ def extract_timesys_registry_from_gavo(tree) -> dict[str, "TimeSys"]:
     return registry
 
 
-def extract_field_timesys_refs_from_gavo(tree) -> dict[str, str]:
-    """Maps TABLE field names to their ``TIMESYS`` reference identifiers.
+def extract_field_timesys_refs_from_gavo(tree, column_of=None) -> dict[str, str]:
+    """Maps TABLE columns to their ``TIMESYS`` reference identifiers.
 
     Only direct ``FIELD`` children of ``TABLE`` are considered so photcal GROUP
     parameters are excluded.
 
     Args:
         tree: GAVO stanxml root returned by ``votparse.readRaw``.
+        column_of (callable, optional): ``(field_id, field_name) -> str or None``, the
+            column of a FIELD in the table (``votable_reader._table_column_namer``);
+            ``None`` for a FIELD of another table. Default: the FIELD ``name``.
 
     Returns:
-        dict[str, str]: Field name to TIMESYS ``ID`` (from ``FIELD/@ref``).
+        dict[str, str]: Column name to TIMESYS ``ID`` (from ``FIELD/@ref``).
     """
     refs: dict[str, str] = {}
 
@@ -103,7 +106,10 @@ def extract_field_timesys_refs_from_gavo(tree) -> dict[str, str]:
                 name = getattr(child, "name", None)
                 ref = getattr(child, "ref", None)
                 if name and ref:
-                    refs[str(name)] = str(ref)
+                    field_id = getattr(child, "id", None) or getattr(child, "ID", None)
+                    column = column_of(field_id, name) if column_of else str(name)
+                    if column is not None:
+                        refs[column] = str(ref)
             return
         for child in childIter:
             if hasattr(child, "apply"):
@@ -145,11 +151,12 @@ def extract_param_timesys_refs_from_gavo(tree) -> dict[str, str | None]:
     return refs
 
 
-def extract_timesys_metadata_from_gavo(tree) -> TimesysMetadata:
+def extract_timesys_metadata_from_gavo(tree, column_of=None) -> TimesysMetadata:
     """Extracts TIMESYS registry and TABLE cross-references from a GAVO tree.
 
     Args:
         tree: GAVO stanxml root returned by ``votparse.readRaw``.
+        column_of (callable, optional): See ``extract_field_timesys_refs_from_gavo``.
 
     Returns:
         TimesysMetadata: Registry, field/param refs, and the first TIMESYS block.
@@ -157,7 +164,7 @@ def extract_timesys_metadata_from_gavo(tree) -> TimesysMetadata:
     from volightcurve.model import TimeSys
 
     registry = extract_timesys_registry_from_gavo(tree)
-    field_refs = extract_field_timesys_refs_from_gavo(tree)
+    field_refs = extract_field_timesys_refs_from_gavo(tree, column_of)
     param_refs = extract_param_timesys_refs_from_gavo(tree)
     if registry:
         default_timesys = next(iter(registry.values()))

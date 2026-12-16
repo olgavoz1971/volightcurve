@@ -14,34 +14,65 @@ from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter
 logger = logging.getLogger(__name__)
 
 
-def _apply_gavo_votable_metadata(volc_instance, gavo_tree) -> None:
+def _apply_gavo_votable_metadata(volc_instance, gavo_tree, selected_table=None) -> None:
     """Populates TIMESYS, COOSYS, and PhotDM metadata from a GAVO VOTable tree.
 
     Args:
         volc_instance (VOLightCurve): Target instance to mutate in place.
         gavo_tree: GAVO stanxml root from ``_gavo_votable_metadata_tree``.
+        selected_table (astropy.io.votable.tree.TableElement, optional): The table in
+            use. With it the calibrations and time systems are stored under the names of its
+            columns.
     """
     from volightcurve.time_reference import extract_timesys_metadata_from_gavo
 
-    ts_meta = extract_timesys_metadata_from_gavo(gavo_tree)
+    column_of = _table_column_namer(selected_table, volc_instance.table)
+    ts_meta = extract_timesys_metadata_from_gavo(gavo_tree, column_of)
     volc_instance.timesys_by_id = ts_meta.registry
     volc_instance.field_timesys_ref = ts_meta.field_refs
     volc_instance.param_timesys_ref = ts_meta.param_refs
     volc_instance.timesys = ts_meta.default_timesys
     volc_instance.coosys = extract_coosys(gavo_tree)
-    volc_instance.photdms, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree)
+    volc_instance.photdms, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree, column_of)
 
 
-def _normalize_photdm_column_key(name: str) -> str:
-    """Normalises a photometry column name for ``photdms`` lookup.
+def _declared_column_name(field_id, field_name) -> str:
+    """Names a column as the file does: the FIELD ``name``, else its ``ID``."""
+    return str(field_name or field_id)
+
+
+def _table_column_namer(selected_table, table):
+    """Returns the function that gives the table column of a FIELD.
+
+    Astropy names a column by the FIELD ``ID`` (made from the ``name`` when there is
+    none), so the column can differ from the FIELD ``name``. The calibrations and the
+    time systems are stored under the column, spelled exactly as in the table.
 
     Args:
-        name (str): VOTable ``FIELD/@name`` or ``FIELDref/@ref`` value.
+        selected_table (astropy.io.votable.tree.TableElement or None): The table in use.
+        table (astropy.table.Table or None): The table read from it, same column order.
 
     Returns:
-        str: Lowercase column key.
+        callable: ``(field_id, field_name) -> str or None``. ``None`` means a FIELD with
+            an ``ID`` that belongs to another table. Without a table: the name the file
+            declares.
     """
-    return str(name).strip().lower()
+    if selected_table is None or table is None:
+        return _declared_column_name
+    from astropy.utils.xml.check import fix_id
+
+    by_id: dict[str, str] = {}
+    by_name: dict[str, str] = {}
+    for column, field in zip(table.colnames, selected_table.fields):
+        by_id[str(field.ID)] = column
+        by_name.setdefault(str(field.name), column)
+
+    def column_of(field_id, field_name):
+        if field_id:
+            return by_id.get(str(field_id)) or by_id.get(fix_id(str(field_id)))
+        return by_name.get(str(field_name), _declared_column_name(field_id, field_name))
+
+    return column_of
 
 
 def _link_photdm_field_refs(
@@ -51,6 +82,7 @@ def _link_photdm_field_refs(
     *,
     listed: dict[str, list] | None = None,
     conflicts: list[dict] | None = None,
+    column_of=_declared_column_name,
 ) -> None:
     """Links ``photcal`` GROUP instances to TABLE fields via ``FIELD/@ref`` (column side).
 
@@ -68,6 +100,8 @@ def _link_photdm_field_refs(
         listed (dict, optional): Column key to the ``(group ID, PhotDM)`` pairs of the
             GROUPs that list it by ``FIELDref``.
         conflicts (list, optional): Receives one record per disagreement.
+        column_of (callable, optional): Gives the column of a FIELD
+            (``_table_column_namer``).
     """
     listed = listed or {}
 
@@ -83,7 +117,9 @@ def _link_photdm_field_refs(
                 photdm = photcal_groups.get(str(group_ref))
                 if photdm is None:
                     continue
-                key = _normalize_photdm_column_key(field_name)
+                key = column_of(getattr(child, "id", None) or getattr(child, "ID", None), field_name)
+                if key is None:
+                    continue
                 claims = listed.get(key)
                 if claims:
                     if conflicts is not None and all(photdm is not claimed for _gid, claimed in claims):
@@ -197,7 +233,7 @@ def extract_photdm(tree):
     return _extract_photdm_links(tree)[0]
 
 
-def _extract_photdm_links(tree):
+def _extract_photdm_links(tree, column_of=_declared_column_name):
     """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata, with link conflicts.
 
     Traverses a GAVO-parsed VOTable tree and resolves photometric calibration
@@ -215,8 +251,9 @@ def _extract_photdm_links(tree):
       says ``PHOTCAL`` (Gaia DR4 writes that); this package writes ``photcal``.
     - Every ``FIELDref`` of the GROUP links its column (VOTable 1.5 section 4.9:
       "the GROUP designates its member fields via FIELDref elements"; PhotDM 1.1
-      appendix D.2). A ``FIELDref`` names a FIELD ``ID``; the column is that FIELD's
-      ``name`` when the ID is found, else the reference as written.
+      appendix D.2). A ``FIELDref`` names a FIELD ``ID``; the link is stored under the table
+      column of that FIELD (``column_of``) when the ID is found, else under the
+      reference as written.
     - A column no GROUP lists is linked through its ``FIELD/@ref`` (the Note's rule).
     - A column listed by two or more PhotCal GROUPs is linked to none; recorded.
     - A column listed by a GROUP whose ``ref`` names another PhotCal GROUP keeps the
@@ -227,9 +264,11 @@ def _extract_photdm_links(tree):
 
     Args:
         tree: The GAVO VOTable tree node/element to parse.
+        column_of (callable, optional): Gives the column of a FIELD
+            (``_table_column_namer``); default the name the file declares.
 
     Returns:
-        tuple: ``(links, conflicts)``. ``links`` maps column keys (lower case) to
+        tuple: ``(links, conflicts)``. ``links`` maps column names (exact spelling) to
             PhotDM instances; ``conflicts`` is a list of dicts with ``column``,
             ``kind`` (``"several_groups"`` or ``"ref_disagrees"``), ``listed_by``
             (GROUP IDs, ``None`` for a GROUP without one) and, for
@@ -253,10 +292,11 @@ def _extract_photdm_links(tree):
     listed: dict[str, list] = {}  # column key -> [(group ID, PhotDM)] from FIELDrefs
     conflicts: list[dict] = []
 
-    def column_of_fieldref(ref) -> str:
+    def column_of_fieldref(ref) -> str | None:
         target = id_map.get(ref)
-        name = getattr(target, "name", None) if getattr(target, "name_", None) == "FIELD" else None
-        return _normalize_photdm_column_key(name or ref)
+        if getattr(target, "name_", None) != "FIELD":
+            return str(ref)
+        return column_of(ref, getattr(target, "name", None))
 
     UT_FLUX = "photDM:PhotCal.zeroPoint.flux.value"
     # PhotDM 1.1 attribute name; the older spelling ``...referenceMagnitude.value`` that
@@ -341,7 +381,10 @@ def _extract_photdm_links(tree):
             if group_id:
                 photcal_groups[str(group_id)] = photdm
             for ref in target_cols:
-                claims = listed.setdefault(column_of_fieldref(ref), [])
+                column = column_of_fieldref(ref)
+                if column is None:
+                    continue  # a column of another table
+                claims = listed.setdefault(column, [])
                 if all(photdm is not claimed for _gid, claimed in claims):
                     claims.append((str(group_id) if group_id else None, photdm))
 
@@ -359,7 +402,9 @@ def _extract_photdm_links(tree):
                 "kind": "several_groups",
                 "listed_by": [gid for gid, _claimed in claims],
             })
-    _link_photdm_field_refs(tree, photcal_groups, dm_map, listed=listed, conflicts=conflicts)
+    _link_photdm_field_refs(
+        tree, photcal_groups, dm_map, listed=listed, conflicts=conflicts, column_of=column_of
+    )
     return dm_map, conflicts
 
 
