@@ -42,6 +42,7 @@ from .io import (
 from .io_dat import read_dat_table
 from .io_errors import LightcurveIOError
 from .photcal_check import PhotCalError, inspect_conversion_photcal
+from .column_links import ColumnLink
 from .columns import (
     DEFAULT_LABEL_UCD,
     assign_photometry_column_semantics,
@@ -90,6 +91,7 @@ from .vo_unit_codec import (
 __all__ = [
     "__version__",
     "VOLightCurve",
+    "ColumnLink",
     "PhotCal",
     "PhotCalError",
     "inspect_conversion_photcal",

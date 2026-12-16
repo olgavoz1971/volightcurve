@@ -8,6 +8,7 @@ for one release through ``__getattr__`` at the end of this file:
 * ``volightcurve.votable_reader``: extraction of declared metadata (PhotDM, TIMESYS,
   COOSYS, INFO) from the GAVO metadata tree.
 * ``volightcurve.columns``: column discovery by UCD and column roles.
+* ``volightcurve.column_links``: which error and time belong to a value column.
 * ``volightcurve.votable_writer``: ``write_vo_lightcurve`` and its helpers.
 * ``volightcurve.interpretation``: everything that guesses.
 """
@@ -24,6 +25,7 @@ import logging
 from volightcurve.photcal_check import PhotCalError
 
 
+from volightcurve.column_links import ColumnLink, columns_in_group, error_link, time_link
 from volightcurve.columns import (
     DEFAULT_LABEL_UCD,
     DEFAULT_TIME_EPOCH_UCD,
@@ -813,7 +815,7 @@ class VOLightCurve:
                 f"{mag_col_name!r} has no calibration group, so no column is known to "
                 "belong to it."
             )
-        group = [name for name in self.table.colnames if self.photdms.get(name) is photdm]
+        group = self.columns_in_group(mag_col_name)
         fluxes = [name for name in self.get_flux_colnames() if name in group]
         flux_errors = [name for name in self.get_flux_error_colnames() if name in group]
         snrs = [
@@ -1103,6 +1105,39 @@ class VOLightCurve:
             list of str: Column names representing statistical errors on fluxes.
         """
         return get_error_colnames(self.table, base_ucd='phot.flux')
+
+    def columns_in_group(self, column: str) -> list[str]:
+        """Lists the columns in the photcal group of a column, itself included.
+
+        Args:
+            column (str): Column name.
+
+        Returns:
+            list[str]: Column names in table order; empty when the column is in no group.
+        """
+        return columns_in_group(self, column)
+
+    def error_link(self, column: str) -> ColumnLink:
+        """Finds the error column of a flux or magnitude column (``docs/conventions.md``).
+
+        Args:
+            column (str): Flux or magnitude column name.
+
+        Returns:
+            ColumnLink: The error column, or why none is known.
+        """
+        return error_link(self, column)
+
+    def time_link(self, column: str) -> ColumnLink:
+        """Finds the time column of a flux or magnitude column (``docs/conventions.md``).
+
+        Args:
+            column (str): Flux or magnitude column name.
+
+        Returns:
+            ColumnLink: The time column, or why none is known.
+        """
+        return time_link(self, column)
 
     def get_label_colnames(self):
         """Returns the designated per-epoch label column, if any.

@@ -1,0 +1,121 @@
+# Conventions: which columns belong together
+
+A light curve can have several fluxes, magnitudes, errors and times. This document
+says how this package decides which of them belong together, and where each rule
+comes from.
+
+The rules live in this package only. An application asks `volightcurve`; it does not
+pair columns itself. Both the IVOA standards and our own agreements can change, and
+then there is one place to change.
+
+Each rule has one of these marks:
+
+| Mark | Meaning |
+|---|---|
+| **IVOA** | Written in an IVOA document, which is cited |
+| **Ours** | Our agreement, where the IVOA documents say nothing or disagree. Other software does not have to follow it |
+| **Guess** | Based on column names. Not a VO way. Kept apart from the other two (section 4) |
+
+Rules marked *planned* are decided but not in the code yet. The ticket is "One place
+for the pairing of columns" in [TODO.md](../TODO.md).
+
+## 1. What kind a column is
+
+The kind comes from the UCD, never from the name.
+
+| Kind | UCD | Function |
+|---|---|---|
+| time | contains `time.epoch` | `get_time_colnames` |
+| flux, magnitude | contains `phot.flux`, `phot.mag`; not an error, not a statistic | `get_flux_colnames`, `get_mag_colnames` |
+| flux error, magnitude error | the same with `stat.error` | `get_flux_error_colnames`, `get_mag_error_colnames` |
+| signal-to-noise ratio | first word is `stat.snr` | used by `derive_mag_error` |
+
+The UCD words are **IVOA**. That we search for them anywhere in the UCD is **ours**.
+Code: `src/volightcurve/columns.py`.
+
+A file without UCDs gets them from the column names when it is read in the tolerant
+way. That is a **guess** (section 4). The rules below then work on the result.
+
+## 2. Which columns a photometric calibration covers
+
+A VOTable describes a photometric calibration in a GROUP named `photcal` (a *photcal
+group*). The documents disagree on how a column is linked to it:
+
+| Document | Link | GROUP name |
+|---|---|---|
+| VOTable Format Definition 1.5, IVOA Recommendation 2025-01-16, section 4.9 (https://www.ivoa.net/documents/VOTable/20250116/REC-VOTable-1.5.html): "The FIELDs are always defined outside any group, and the GROUP designates its member fields via FIELDref elements." | `FIELDref` inside the GROUP | not specified |
+| IVOA Photometry Data Model 1.1, IVOA Recommendation 2022-11-01, appendix D.2, listing 2 (https://www.ivoa.net/documents/PHOTDM/20221101/REC-PhotDM-1.1-20221101.pdf); an example, the appendix says "Various ways have been proposed and used" | `FIELDref` inside the GROUP (magnitude and its error) | not specified |
+| Time Series: Annotation of light curves in VOTable 0.1, IVOA Note (landing page dated 2023-11-22, PDF title page 2020-05-05), section 3.1 (https://www.ivoa.net/documents/Notes/LightCurveTimeSeries/20231122/TimeSeries.pdf): "FIELDs (and possibly PARAMs) MUST reference the group using the VOTable ref attribute." | `FIELD/@ref` to the GROUP `ID` | "MUST be set to PHOTCAL" |
+
+None of them says what a reader does when the two links disagree, or when a
+column is listed by two GROUPs. The Note is treated as partly outdated and
+followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
+
+| # | Rule | Mark |
+|---|---|---|
+| 2.1 | A GROUP is a photcal group when its `name` is `photcal` in any case (`PHOTCAL` as the Note and Gaia DR4 write it; `photcal` as this package writes it, against the Note). The utype is not used | **IVOA** (the Note) for the name, **ours** for "any case" |
+| 2.2 | Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD `ID`; the column is that FIELD's `name` when the ID is found | **IVOA** (VOTable 1.5) |
+| 2.3 | A column that no GROUP lists is linked through its `FIELD/@ref` (Gaia DR3 ARI) | **IVOA** (the Note) |
+| 2.4 | A column listed by two or more photcal groups is linked to none | **Ours** |
+| 2.5 | A column listed by one GROUP whose `FIELD/@ref` names another photcal group keeps the GROUP that lists it | **Ours** |
+
+Cases 2.4 and 2.5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
+by `VOLightCurve.calibration_problems()`; nothing else changes. When both links name
+the same GROUP (what this package writes), there is no conflict.
+
+Every column a GROUP lists is linked, also time, signal-to-noise and count columns.
+`calibration_problems()` reports those links ("not a flux or magnitude column").
+
+Code: `votable_reader._extract_photdm_links`. Tests: `tests/test_photcal_group_links.py`.
+In the light curve, two columns are in the same photcal group when they have the
+same `PhotDM` object in `VOLightCurve.photdms`. Two equal objects are two groups.
+
+## 3. Which error and which time belong to a value
+
+A *value* here is a flux or a magnitude column.
+
+**What the IVOA says.** VOTable 1.5, section 4.9: "The GROUP element is used to group
+together a set of FIELDs and PARAMs which are logically connected, like a value and
+its error." So a group may connect a value with its error. The standard does not say
+how to find the pairs in a group with more than two columns, and no document that we
+cite says that the photcal group is the one to use for this. Their examples agree
+with our rules: in PhotDM 1.1, listing 2, the group lists one magnitude and its
+error; in the Note, section 4.2, a flux, its error and a magnitude refer to one group.
+
+| # | Rule | Mark |
+|---|---|---|
+| 3.1 | An error belongs to the value of the same kind (flux or magnitude) in the same photcal group | **Ours**, built on VOTable 1.5, section 4.9 |
+| 3.2 | So a photcal group holds at most one flux with its error and one magnitude with its error. Two fluxes need two groups, also when their zero points are equal | **Ours** |
+| 3.3 | When a group has two values or two errors of the same kind, the pair is unknown. The answer is "no error column", with the reason. The light curve still opens | **Ours** |
+| 3.4 | When the error column is in no photcal group: if the table has exactly one value and one error of that kind, they are a pair. An error in another group than the value is never its error, also when they are the only two | **Ours** |
+| 3.5 | The time of a value is the one time column in its photcal group (Gaia DR4 does this: `bp_obs_time` is in the group of `bp_mag`). If the group has none, it is the only time column of the table. Otherwise the time is unknown | **Ours** |
+| 3.6 | A magnitude without an error gets one from its photcal group: from the signal-to-noise ratio, else from the flux and its error | **Ours** |
+
+Code: `src/volightcurve/column_links.py`, called as `VOLightCurve.columns_in_group`,
+`error_link` and `time_link`; rule 3.6 is `VOLightCurve.derive_mag_error`. The links
+come with a reason to show to the user. Tests: `tests/test_column_links.py`.
+
+An error of another value is never borrowed, and several candidates are never
+resolved by their order or by their names.
+
+If you write a VOTable that this package should read: give each value its own photcal
+group, put its error (and its time, if there are several) in the same group, and give
+each group a DESCRIPTION that says which value it calibrates.
+
+## 4. Guesses from column names
+
+Many files have no UCDs and no groups. Then the names are all there is. This is not a
+VO way, so it is separate code, and its results are never mixed with the rules above.
+
+| Situation | What happens |
+|---|---|
+| VOTable whose groups do not give the pairs (rule 3.3) | First the problem is reported. Then pairs may be **suggested** from the names, with the reason. The user accepts or refuses. *Planned*, in `suggestions.py` |
+| Other formats (`.dat`, CSV, ECSV) | These cannot declare pairs, so reading them is always guessing. The guess is **applied** when the file is read, and written down in the table description. Code: `interpretation.py`; names: [io_contract.md](io_contract.md), sections 4b and 5 |
+
+Example of the first: the genuine Gaia DR4 `EPOCH_PHOTOMETRY_CCD` file has `af_flux`,
+`af_flux_error`, `sm_flux`, `sm_flux_error`, `af_mag`, `sm_mag` and two times in one
+photcal group. The names suggest an `af_` set and an `sm_` set.
+
+Example of the second: a `.dat` file with the columns `jd phot flux_error`. `phot` is
+read as a magnitude, so `flux_error`, the only error in the file, is its error.
+*Planned* here; the host application does it today.

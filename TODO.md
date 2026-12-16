@@ -2,6 +2,90 @@
 
 Open tickets for volightcurve. Newest first.
 
+## One place for the pairing of columns (opened 2026-12-16)
+
+**Problem.** A light curve can have several value columns (fluxes, magnitudes),
+errors and times. Which error belongs to which value is decided in several
+places, mostly in the host application (`skvo_veb/utils/lc_bridge.py`):
+
+| Where | What it decides |
+|---|---|
+| host, `paired_error_column` | error by common photcal group; also `phot` with `flux_error`, by name |
+| host, `_linked_time_columns` | time by common photcal group |
+| host, `_resolve_photometry_error_column` | error by name; for a column `flux2` it returns `flux_err` |
+| here, `VOLightCurve.derive_mag_error` | the group idea again, written separately |
+
+The README ("Limitation (known gap)") says that there is no reliable pairing.
+The rule that we use is written only in the docstring of the host function.
+
+**Purpose of this package.** It contains the VO standards and the agreements we
+made where the VO says nothing. Both can change, so they must be explicit and in
+this package only. The host asks; it decides nothing.
+
+**Design** (decided 2026-12-16). Two layers, never mixed:
+
+| Layer | Uses | May do |
+|---|---|---|
+| Links: new module, for example `column_links.py` | what the file declares: photcal groups, UCDs | answer, or say that there is no answer and why |
+| Guesses: `suggestions.py` (exists: "never applied here") | column names; not a VO way | suggest, with the reason; never apply |
+
+*Links.* Three questions: the columns of a photcal group, the error of a value
+column, the time of a value column. `derive_mag_error` uses them too.
+
+*Our convention* (not an IVOA rule): an error belongs to the value column of the
+same kind (flux or magnitude) in the same photcal group. So a group holds at most
+one flux with its error and one magnitude with its error. Two fluxes need two
+groups, also when their zero points are equal.
+
+*Document.* New `docs/conventions.md`: each rule, whether it is an IVOA standard
+or our convention, the source, and where the code is. The rules for reading
+PhotCal groups (`docs/known_issues.md`, issue 2) move there. Correct the README.
+
+**Decisions** (2026-12-16):
+
+1. Several errors in one group: no error column, with the reason. The light
+   curve still opens. (The host now stops with an error.)
+2. Pairing by name is only suggested to the user. First report that there is a
+   pairing problem, then suggest the repair. Example: the genuine Gaia DR4
+   `EPOCH_PHOTOMETRY_CCD` file has `af_flux`, `af_flux_error`, `sm_flux`,
+   `sm_flux_error`, `af_mag`, `sm_mag` and both times in one group; the names
+   suggest `af_*` and `sm_*`.
+3. `calibration_problems()` reports a group with two value columns or two errors
+   of the same kind, so the tests of a plugin find the mistake.
+4. `phot` with `flux_error` belongs to the guesses. It is not a legacy rule: it
+   is guessing about mixed user data.
+
+5. `phot` with `flux_error` comes almost always from `.dat` files. The pairing goes
+   to the non-VOTable branch of the reading (`interpretation.py`), which always
+   guesses. So these files keep their error bars.
+6. A file without photcal links that has exactly one value column and one error of the
+   same kind (by UCD): they are a pair. This is our convention, not a guess.
+7. A value and an error in different photcal groups are not paired, also when they are
+   the only two. (The host pairs them today.) A separate group only for pairing would
+   be better; the developer will ask the VO people about it.
+8. Several time columns, none linked: ambiguous. The VO branch does not choose one.
+9. `flux_error` of a `.dat` file with `phot`: the reading marks it as a magnitude error
+   (UCD `stat.error;phot.mag`) and says so in the table description. Rule 3.4 of
+   `docs/conventions.md` then pairs them.
+
+**To decide:**
+
+- How the host shows a pairing problem and lets the user accept a suggestion.
+
+**Steps:** (1) `docs/conventions.md` and README (written 2026-12-16); (2) the links
+module `column_links.py` with tests, and `derive_mag_error` on it (done 2026-12-16);
+(3) the check in `calibration_problems()`; (4) the guesses: `suggestions.py` and the
+non-VOTable reading; (5) the host: use them and remove its three functions. Each step
+is discussed first.
+
+## A column name with "mag" in it is taken for a magnitude (opened 2026-12-16)
+
+A column without a unit named `image_id` gets the unit `mag` when a VOTable is
+read, because "image" contains "mag". The reader gives a warning, but the guess
+is wrong. Found with the SuperWASP plugin of lc_discovery, which now calls the
+column `exposure_id`. It is a guess from a name that is applied without asking,
+so it belongs to the same discussion as the ticket above.
+
 ## Read and write the zero-point type in VOTables (postponed 2026-12-14)
 
 PhotDM 1.1 has ZeroPoint subtypes (Pogson, asinh, linear flux), and the

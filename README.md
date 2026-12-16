@@ -319,12 +319,13 @@ flux_err_cols = volc.get_flux_error_colnames()  # stat.error + phot.flux
 (``ucd="stat.error;phot.flux;…"``). Discovery returns ``phot`` from
 ``get_flux_colnames()`` and ``flux_error`` from ``get_flux_error_colnames()``.
 
-**Limitation (known gap):** IVOA annotation does not yet give a robust
-standard way to bind one error FIELD to one photometry FIELD when several
-bands share a table. We therefore return **lists** filtered by domain UCD,
-not a guaranteed 1:1 ``pair_error_for(phot_col)``. For typical single-band
-products that is enough; if several error columns match, fail visibly or ask
-the user rather than inventing a pairing.
+**Which error belongs to which column?** These functions return lists: all columns
+of one kind. When a table has several fluxes or magnitudes, the pairs come from the
+photcal groups: an error belongs to the flux (or magnitude) in the same group. This is
+our convention, built on VOTable 1.5, section 4.9. Ask ``volc.error_link("flux")`` and
+``volc.time_link("flux")``: they give the column, or ``None`` with the reason. All such rules and their sources are
+in [docs/conventions.md](docs/conventions.md). If the groups do not give the pairs, do
+not pair the columns by order or by name.
 
 ## Non-VOTable formats (``.dat``, CSV, ECSV)
 

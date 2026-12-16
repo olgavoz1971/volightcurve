@@ -92,42 +92,13 @@ the archive lists (time, signal-to-noise) is a separate decision.
 
 ### Rules for reading PhotCal GROUPs (issues 1 and 2)
 
-The documents disagree on how a column is linked to its calibration:
+The rules, with the IVOA documents behind them, are in
+[conventions.md](conventions.md), section 2.
 
-| Document | Link | GROUP name |
-|---|---|---|
-| VOTable Format Definition 1.5, IVOA Recommendation 2025-01-16, section 4.9 (https://www.ivoa.net/documents/VOTable/20250116/REC-VOTable-1.5.html): "The FIELDs are always defined outside any group, and the GROUP designates its member fields via FIELDref elements." | `FIELDref` inside the GROUP | not specified |
-| IVOA Photometry Data Model 1.1, IVOA Recommendation 2022-11-01, appendix D.2, listing 2 (https://www.ivoa.net/documents/PHOTDM/20221101/REC-PhotDM-1.1-20221101.pdf); an example, the appendix says "Various ways have been proposed and used" | `FIELDref` inside the GROUP (magnitude and its error) | not specified |
-| Time Series: Annotation of light curves in VOTable 0.1, IVOA Note (landing page dated 2023-11-22, PDF title page 2020-05-05), section 3.1 (https://www.ivoa.net/documents/Notes/LightCurveTimeSeries/20231122/TimeSeries.pdf): "FIELDs (and possibly PARAMs) MUST reference the group using the VOTable ref attribute." | `FIELD/@ref` to the GROUP `ID` | "MUST be set to PHOTCAL" |
-
-None of them says what a reader does when the two links disagree, or when a
-column is listed by two GROUPs. The Note is treated as partly outdated and
-followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
-`votable_reader._extract_photdm_links` reads:
-
-1. A GROUP is a PhotCal GROUP when its `name` is `photcal` in any case
-   (`PHOTCAL` as the Note and Gaia DR4 write it; `photcal` as this package
-   writes it). The utype is not used.
-2. Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD
-   `ID`; the column is that FIELD's `name` when the ID is found.
-3. A column no GROUP lists is linked through its `FIELD/@ref` (the Note's form;
-   Gaia DR3 ARI).
-4. A column listed by two or more PhotCal GROUPs is linked to none.
-5. A column listed by one GROUP whose `FIELD/@ref` names another PhotCal GROUP
-   keeps the listing GROUP (rule 2 wins).
-
-Cases 4 and 5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
-by `VOLightCurve.calibration_problems()`; nothing else changes. Both links
-naming the same GROUP (what this package writes) is not a conflict.
-
-Every column a GROUP lists is linked, also time, signal-to-noise and count
-columns; `calibration_problems()` reports those links ("not a flux or
-magnitude column"). On a Gaia DR4 file read as delivered it also reports, for
+On a Gaia DR4 file read as delivered, `calibration_problems()` also reports, for
 the flux columns, the Jy zero point against `'electron'.s**-1` columns, and for
 every photometry column the missing reference magnitude: the file declares
-none. Tests: `tests/test_photcal_group_links.py`.
-
-This package still writes `name="photcal"`, against the Note's `PHOTCAL`.
+none.
 
 ## 3. Masked integer column fails in binary output (lower priority)
 
