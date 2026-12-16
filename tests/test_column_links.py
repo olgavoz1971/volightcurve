@@ -98,3 +98,29 @@ def test_only_value_columns_have_links():
     with pytest.raises(KeyError):
         volc.error_link("missing")
     assert volc.columns_in_group("f") == []
+
+
+@pytest.mark.parametrize(
+    "group, reported",
+    [
+        (["a", "b", "c", "d"], {"a", "b", "c", "d"}),
+        (["a", "c"], {"a", "c"}),  # two values, no error
+        (["a", "b", "d"], {"a", "b", "d"}),  # one value, two errors
+        (["t", "a", "b"], set()),
+    ],
+)
+def test_calibration_problems_reports_a_group_with_two_of_a_kind(group, reported):
+    problems = _volc(_TWO, [group]).calibration_problems()
+    crowded = {name for name, texts in problems.items() if any("at most one flux" in t for t in texts)}
+    assert crowded == reported
+
+
+def test_one_flux_and_one_magnitude_with_errors_in_one_group_are_not_reported():
+    kinds = {"f": "flux", "fe": "flux_error", "m": "mag", "me": "mag_error", "s": "snr"}
+    problems = _volc(kinds, [list(kinds)]).calibration_problems()
+    assert not any("at most one" in text for texts in problems.values() for text in texts)
+
+
+def test_two_fluxes_in_two_equal_groups_are_not_reported():
+    problems = _volc(_TWO, [["a", "b"], ["c", "d"]]).calibration_problems()
+    assert not any("at most one" in text for texts in problems.values() for text in texts)

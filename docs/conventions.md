@@ -85,7 +85,7 @@ error; in the Note, section 4.2, a flux, its error and a magnitude refer to one 
 | # | Rule | Mark |
 |---|---|---|
 | 3.1 | An error belongs to the value of the same kind (flux or magnitude) in the same photcal group | **Ours**, built on VOTable 1.5, section 4.9 |
-| 3.2 | So a photcal group holds at most one flux with its error and one magnitude with its error. Two fluxes need two groups, also when their zero points are equal | **Ours** |
+| 3.2 | So a photcal group holds at most one flux with its error and one magnitude with its error. Two fluxes need two groups, also when their zero points are equal. `VOLightCurve.calibration_problems()` reports a group that breaks this | **Ours** |
 | 3.3 | When a group has two values or two errors of the same kind, the pair is unknown. The answer is "no error column", with the reason. The light curve still opens | **Ours** |
 | 3.4 | When the error column is in no photcal group: if the table has exactly one value and one error of that kind, they are a pair. An error in another group than the value is never its error, also when they are the only two | **Ours** |
 | 3.5 | The time of a value is the one time column in its photcal group (Gaia DR4 does this: `bp_obs_time` is in the group of `bp_mag`). If the group has none, it is the only time column of the table. Otherwise the time is unknown | **Ours** |

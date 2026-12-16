@@ -25,7 +25,13 @@ import logging
 from volightcurve.photcal_check import PhotCalError
 
 
-from volightcurve.column_links import ColumnLink, columns_in_group, error_link, time_link
+from volightcurve.column_links import (
+    ColumnLink,
+    columns_in_group,
+    crowded_groups,
+    error_link,
+    time_link,
+)
 from volightcurve.columns import (
     DEFAULT_LABEL_UCD,
     DEFAULT_TIME_EPOCH_UCD,
@@ -578,6 +584,11 @@ class VOLightCurve:
         - a column listed by a GROUP whose ``FIELD/@ref`` names another PhotCal
           GROUP: the listing GROUP is used.
 
+        It also reports a photcal group with two values or two errors of the same kind
+        (flux or magnitude), under each of these columns: the group then does not say
+        which error belongs to which value. This is our convention, not an IVOA rule
+        (``docs/conventions.md``, rule 3.2).
+
         It also reports every unit the reader corrected (``unit_corrections``): an
         electron-like unit written without quotes (``electron.s-1``), read as
         ``'electron'.s**-1``. A FIELD is reported under its column, a zero point under
@@ -635,6 +646,8 @@ class VOLightCurve:
                     f"Column {column!r} is listed by PhotCal GROUP {groups} (used), but its "
                     f"FIELD ref points to PhotCal GROUP {conflict['ref']!r} (not used)."
                 )
+            findings.setdefault(column, []).append(message)
+        for column, message in crowded_groups(self).items():
             findings.setdefault(column, []).append(message)
         corrections = getattr(self, "unit_corrections", None) or []
         if corrections:

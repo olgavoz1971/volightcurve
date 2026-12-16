@@ -87,7 +87,8 @@ def _votable(groups, fields) -> bytes:
 
     Args:
         groups: ``(ID, name, filter_id, field_refs)`` per PhotCal GROUP.
-        fields: ``(ID, name, ref)`` per magnitude FIELD (``ref`` may be ``None``).
+        fields: ``(ID, name, ref)`` per magnitude FIELD (``ref`` may be ``None``);
+            the FIELD named ``e`` is a magnitude error.
 
     Returns:
         bytes: The VOTable document.
@@ -100,7 +101,8 @@ def _votable(groups, fields) -> bytes:
         for gid, name, filter_id, refs in groups
     )
     field_xml = "".join(
-        f'<FIELD ID="{fid}" name="{name}" datatype="double" ucd="phot.mag" unit="mag"'
+        f'<FIELD ID="{fid}" name="{name}" datatype="double" '
+        f'ucd="{"stat.error;" if name == "e" else ""}phot.mag" unit="mag"'
         + ("" if ref is None else f' ref="{ref}"')
         + "/>"
         for fid, name, ref in fields

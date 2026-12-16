@@ -74,7 +74,7 @@ PhotCal groups (`docs/known_issues.md`, issue 2) move there. Correct the README.
 
 **Steps:** (1) `docs/conventions.md` and README (written 2026-12-16); (2) the links
 module `column_links.py` with tests, and `derive_mag_error` on it (done 2026-12-16);
-(3) the check in `calibration_problems()`; (4) the guesses: `suggestions.py` and the
+(3) the check in `calibration_problems()` (done 2026-12-16); (4) the guesses: `suggestions.py` and the
 non-VOTable reading; (5) the host: use them and remove its three functions. Each step
 is discussed first.
 

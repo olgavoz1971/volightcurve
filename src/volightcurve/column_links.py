@@ -173,6 +173,43 @@ def time_link(volc: "VOLightCurve", column: str) -> ColumnLink:
     )
 
 
+def crowded_groups(volc: "VOLightCurve") -> dict[str, str]:
+    """Finds photcal groups with two values or two errors of the same kind.
+
+    Such a group does not say which error belongs to which value (rule 3.2 of
+    ``docs/conventions.md``). Two values are reported also when the group has no error.
+
+    Args:
+        volc (VOLightCurve): The light curve.
+
+    Returns:
+        dict[str, str]: Each value and error column of the kind in question to one
+            sentence about its group.
+    """
+    findings: dict[str, str] = {}
+    for kind, base_ucd, values in (
+        ("flux", "phot.flux", get_flux_colnames(volc.table)),
+        ("magnitude", "phot.mag", get_mag_colnames(volc.table)),
+    ):
+        errors = get_error_colnames(volc.table, base_ucd=base_ucd)
+        for column in values + errors:
+            group = columns_in_group(volc, column)
+            group_values = [name for name in values if name in group]
+            group_errors = [name for name in errors if name in group]
+            if len(group_values) < 2 and len(group_errors) < 2:
+                continue
+            found = [
+                _count(names, what)
+                for names, what in ((group_values, kind), (group_errors, f"{kind} error"))
+                if names
+            ]
+            findings[column] = (
+                f"The photcal group of {column!r} has {' and '.join(found)}. It should have at "
+                f"most one {kind} and one {kind} error, so that each error belongs to one column."
+            )
+    return findings
+
+
 def _require_column(volc: "VOLightCurve", column: str) -> None:
     """Raises ``KeyError`` when the table has no such column."""
     if column not in volc.table.colnames:
