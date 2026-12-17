@@ -2,6 +2,7 @@
 
 import io
 import logging
+import re
 
 import astropy.units as u
 from astropy.table import Table
@@ -38,6 +39,48 @@ def _unit_text_for_check(unit) -> str:
         return unit.to_string("vounit")
     except (ValueError, u.UnitsError):
         return str(unit)
+
+
+def _drop_made_up_ids(vot_file, given_ids=()) -> None:
+    """Removes the IDs of PARAMs and INFOs that nothing needs.
+
+    Astropy makes an ``ID`` from the ``name`` when none is given. The PARAMs of two photcal
+    groups have the same names, so their IDs repeat, and XML does not allow that. A PARAM or
+    an INFO is found by its name, utype or UCD; its ID is needed only for a reference.
+
+    An ID stays when something in the file refers to it (a ``PARAMref`` or any ``ref``
+    attribute, also in a MIVOT annotation), or when the caller gave it. A FIELD, GROUP,
+    TIMESYS or COOSYS always keeps its ID, and a PARAM with the same one loses its own: the
+    reference means the first kind.
+
+    Args:
+        vot_file (astropy.io.votable.tree.VOTableFile): File about to be serialised.
+        given_ids (iterable, optional): IDs of INFOs given by the caller.
+    """
+    from astropy.io.votable.tree import Info, Param
+
+    # Astropy's own iterators leave out the groups that stand directly in a RESOURCE.
+    elements = []
+    waiting = [vot_file]
+    while waiting:
+        element = waiting.pop(0)
+        elements.append(element)
+        for children in ("coordinate_systems", "time_systems", "infos", "params", "fields", "groups",
+                         "entries", "tables", "resources"):
+            waiting.extend(getattr(element, children, None) or [])
+
+    optional = [item for item in elements if isinstance(item, (Param, Info))]
+    needed = {item.ref for item in elements if getattr(item, "ref", None)} | set(given_ids)
+    for item in elements:
+        # Astropy keeps a MIVOT annotation as text.
+        annotation = getattr(getattr(item, "mivot_block", None), "content", None) or ""
+        needed.update(re.findall(r"""\bref\s*=\s*["']([^"']+)["']""", annotation))
+    taken = {item.ID for item in elements if not isinstance(item, (Param, Info)) and getattr(item, "ID", None)}
+    for item in optional:
+        if item.ID in needed and item.ID not in taken:
+            taken.add(item.ID)
+        else:
+            del item.ID
 
 
 def _force_vounits_on_wire(vot_file) -> None:
@@ -657,6 +700,7 @@ def write_vo_lightcurve(
     buffer = io.BytesIO()
     # Workaround for Astropy before 8.0 (CDS unit text); see _force_vounits_on_wire.
     _force_vounits_on_wire(vot_file)
+    _drop_made_up_ids(vot_file, given_ids=[entry["ID"] for entry in infos or [] if entry.get("ID")])
     vot_file.to_xml(buffer, tabledata_format=tabledata_format)
     payload = rewrite_astropy_empty_unit_attributes(buffer.getvalue())
     if needs_ampersand_repair:
