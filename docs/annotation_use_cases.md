@@ -1,0 +1,278 @@
+# Light curve annotation: use cases and ideas
+
+A collection for a later proposal to the IVOA. It is not a proposal yet, and nothing here is a standard.
+
+**Why.** The IVOA Note [Time Series: Annotation of light curves in VOTable](https://www.ivoa.net/documents/Notes/LightCurveTimeSeries/20231122/TimeSeries.pdf)
+(version 0.1; "the Note" below) describes how a light curve should look. We republish light curves of many archives as
+they really are, so we see what the Note cannot express yet.
+
+**How to add a case.** Only real archives, with a source. For each case: what the archive has, what the Note offers, what
+we do now, and an idea. Ideas may be wrong; they are marked as ideas.
+
+Sources named "plugin page" are in `docs/providers/` of the package lc_discovery. Our own rules are in
+[conventions.md](conventions.md).
+
+## Overview
+
+| # | Case | Seen in | What is missing |
+| --- | --- | --- | --- |
+| 1 | One error for two magnitudes | MMT-9 | coupling of columns |
+| 2 | One quality or limit column for two fluxes | ASAS-SN | coupling of columns |
+| 3 | Several values, errors and times in one group | Gaia DR4 | coupling of columns |
+| 4 | Two fluxes with one calibration | SuperWASP, ASAS-3 | coupling of columns |
+| 5 | Error column that is not the error of the star | ASAS-3 | kind of error |
+| 6 | Flux in electron/s, zero point in Jy | Gaia DR4, Gaia DR2 at GAVO | calibration |
+| 7 | No zero point exists, or it is unknown | NGTS, AAVSO, MMT-9, FRAM | calibration |
+| 8 | Zero point added by the publisher | MMT-9, FRAM, ASAS-3, SuperWASP | calibration |
+| 9 | Magnitude that is only half calibrated | MMT-9 | calibration |
+| 10 | Start or middle of the exposure | ASAS-3, MMT-9, FRAM, NGTS | time |
+| 11 | Unknown time scale or reference position | AAVSO, MMT-9, FRAM | time |
+| 12 | One heliocentric correction for the whole image | ASAS-3 | time |
+| 13 | Quality flags | Hipparcos, ASAS-SN, MMT-9 | quality |
+| 14 | Upper limits | AAVSO, ASAS-SN | quality |
+| 15 | Rows left out by the publisher | MMT-9, FRAM | quality |
+
+The first group is the strongest: four archives, one missing idea. One data centre already has an answer to it, see "An
+answer that already exists" in section A.
+
+## A. Which columns belong together
+
+**What the Note offers.** A column points with `ref` to one PHOTCAL group (section 3.1). The error points to the same
+group as the magnitude (example in section 4.1). The Note has no rule that this means "this is the error of that
+column". It also says of columns that refer to a PHOTCAL group: "Clients can use any such column as a dependent variable
+of a time series" (section 3.2). By these words an error column is a dependent variable too.
+
+**What we do.** We use the photcal group for pairing: one value and one error of the same kind in each group. This is our
+own rule (conventions.md, section 3). So the group has two jobs: "how is it calibrated" and "what belongs together". The
+cases below show where the two jobs do not fit.
+
+### 1. One error for two magnitudes (MMT-9)
+
+- **Archive:** `Mag` (white light) and `MagCalib` (corrected to V), but one error, `Magerr`. The magnitudes need
+  different calibrations, so they are in two groups.
+- **Problem:** the error can point to one group only.
+- **We:** issue the error twice, `mag_err` and `mag_calib_err`, with the same numbers. A program cannot see that this is
+  one measurement and may take them for two independent errors.
+- **Source:** plugin page `mmt9.md`, section 4; <http://survey.favor2.info/favor2/search/photometry>.
+
+### 2. One quality or limit column for two fluxes (ASAS-SN)
+
+- **Archive:** the difference flux `sub` and the total flux `sub_ref` have the same error, limit and quality.
+- **Problem:** as in case 1, and the limit and the quality are not photometry, so they have no natural place in a
+  photcal group.
+- **We:** the error is given for each flux; `limit_sub` and `quality_sub` are given once, and only their descriptions
+  say that they serve both.
+- **Source:** plugin page `asassn.md`, sections 2 and 3.
+
+### 3. Several values, errors and times in one group (Gaia DR4)
+
+- **Archive:** in the product `EPOCH_PHOTOMETRY_CCD` one PHOTCAL group lists `af_flux`, `af_flux_error`,
+  `af_flux_over_error`, `af_mag`, `af_obs_time` and the same five columns `sm_…`.
+- **Problem:** a person sees the pairs from the names. A program cannot know which error and which time belong to which
+  flux.
+- **We:** report the problem and suggest pairs from the names; the user decides. In the files we issue, each value has its
+  own group.
+- **Source:** [known_issues.md](known_issues.md), issue 1.
+
+### 4. Two fluxes with one calibration (SuperWASP, ASAS-3)
+
+- **Archive:** SuperWASP has `flux` and `flux2` (before the correction), each with its error, with the same calibration by
+  definition. ASAS-3 has five apertures, each with its error.
+- **Problem:** one calibration is enough, but then the errors cannot be told apart.
+- **We:** repeat the same calibration: three groups in SuperWASP, six in ASAS-3.
+- **Source:** plugin pages `superwasp_dr1.md`, section 5, and `asas3.md`.
+
+### An answer that already exists: Gaia DR2 at GAVO
+
+The GAVO data centre publishes the Gaia DR2 light curves (<http://dc.g-vo.org/tableinfo/gaia.instance_G>). The file that
+we looked at is of the star 1866721434011386240, requested on 2026-12-17. It has `obs_time`, `phot`, `flux` and
+`flux_error`, and it describes them twice.
+
+**In the usual elements** there are two photcal groups with the same values, one for `phot` and one for `flux`. The column
+`flux_error` is in neither and has no `ref`. So these elements do not say whose error it is.
+
+**In the MIVOT block** the pair is declared, separately from the calibration:
+
+```xml
+<mivot:INSTANCE dmtype="phot:PhotCal">
+  ...
+  <mivot:ATTRIBUTE dmrole="value" ref="flux"/>
+</mivot:INSTANCE>
+<mivot:INSTANCE dmtype="ivoa:Measurement">
+  <mivot:ATTRIBUTE dmrole="value" ref="flux"/>
+  <mivot:ATTRIBUTE dmrole="statError" ref="flux_error"/>
+</mivot:INSTANCE>
+```
+
+- **This is our idea in another form:** one object for "how is it calibrated", another one for "what belongs together".
+- **It looks able to solve case 1:** nothing in this form stops two `Measurement` objects from using the same error. To be
+  checked in the standards.
+- **It is not finished.** The file marks three of its models as `not-model` (`urn:dachsjunk:not-model:…`). We did not find a
+  type `Measurement` in the IVOA base model that the prefix `ivoa` stands for
+  ([IVOA-v1.vo-dml.xml](https://www.ivoa.net/xml/VODML/IVOA-v1.vo-dml.xml)). An IVOA Recommendation exists for this purpose, the
+  [Astronomical Measurements Model 1.0](https://www.ivoa.net/documents/Meas/): "The association of the determined 'value'
+  with corresponding errors".
+- **Not every file has it.** Our OGLE service uses the same software (DaCHS), and its file has no `Measurement` for `phot`
+  and `mag_err`.
+- **The magnitude has no error,** and only the text of the table says how to estimate one: `1.09*flux_error/flux`, when
+  `flux_error/flux` is below 0.1.
+- **volightcurve does not read MIVOT.** It pairs `flux` with `flux_error` only because they are the only flux and the only flux
+  error of the table (conventions.md, rule 3.4).
+
+So the choice for a proposal is: a simple GROUP that every VOTable reader can use, or the MIVOT way, or both with the same
+meaning.
+
+### Idea: a group only for coupling
+
+Independent of the calibration. The names are only a sketch:
+
+```xml
+<GROUP name="measurement">
+  <FIELDref ref="mag"         utype="...value"/>
+  <FIELDref ref="mag_err"     utype="...error"/>
+  <FIELDref ref="obs_time"    utype="...time"/>
+</GROUP>
+<GROUP name="measurement">
+  <FIELDref ref="mag_calib"   utype="...value"/>
+  <FIELDref ref="mag_err"     utype="...error"/>
+  <FIELDref ref="obs_time"    utype="...time"/>
+</GROUP>
+```
+
+- It solves cases 1 to 4. The photcal group would only say how a column is calibrated.
+- The VOTable format would not change: VOTable 1.5, section 4.9, already describes groups for things "which are logically
+  connected, like a value and its error". Only the name and the roles need an agreement.
+- It could also hold the quality flag, the limit and the exposure time of a value.
+
+### 5. Error column that is not the error of the star (ASAS-3)
+
+- **Archive:** "ERR_x are not individual photometric errors, but average for the frame". A star of 13.7 mag has a median
+  error of 0.043 and a real scatter of 0.135.
+- **Problem:** the UCD `stat.error;phot.mag` does not show the difference.
+- **We:** say it in the description and in a warning.
+- **Source:** plugin page `asas3.md`, section 4.
+- **Idea:** none yet.
+
+## B. Photometric calibration
+
+**What the Note offers.** "A service providing time series of the type light-curve MUST provide this element", and the
+group contains `filterIdentifier`, `zeroPointFlux`, `magnitudeSystem` and `effectiveWavelength` (section 3.1). It does
+not say what to do when one of them is not known. It does not contain the magnitude that belongs to the zero-point flux.
+
+### 6. Flux in electron/s, zero point in Jy (Gaia DR4, Gaia DR2 at GAVO)
+
+- **Archive:** one group for the flux (in electron/s) and the magnitude, with a zero point in Jy.
+- **Problem:** the zero point fits the magnitude, but not the flux. The example in section 4.2 of the Note has the same
+  form: fluxes in `s**-1`, zero point in Jy.
+- **Gaia DR2 at GAVO** has a separate group for the flux, but with the same 2836.53 Jy. The zero point that connects its
+  magnitudes and fluxes is another one: `phot + 2.5 log10(flux)` is 25.6884 in all 38 rows.
+- **We:** issue two groups: Jy for the magnitude, and electron/s with another reference magnitude for the flux.
+- **Source:** plugin page `gaia_dr4_esac.md`.
+- **Idea:** the Note could say which columns `zeroPointFlux` is valid for, and add the reference magnitude.
+  `photDM:PhotCal.zeroPoint.referenceMagnitudeValue` is what we write.
+
+### 7. No zero point exists, or it is unknown (NGTS, AAVSO, MMT-9, FRAM)
+
+- **Archive:** NGTS has only relative photometry, on purpose. AAVSO, MMT-9 (`mag`) and some FRAM bands give no zero point.
+- **Problem:** the Note asks for a value that does not exist. "There is none" and "we do not know it" look the same.
+- **We:** leave the PARAM out and say the reason in the DESCRIPTION of the group.
+- **Source:** plugin pages `ngts_dr2.md`, `aavso_aid.md`, `mmt9.md`, `fram.md`.
+- **Idea:** say that the PARAMs may be missing, and have a word for "relative photometry".
+
+### 8. Zero point added by the publisher (MMT-9, FRAM, ASAS-3, SuperWASP)
+
+- **Archive:** says only "Johnson V" or similar.
+- **Problem:** without a zero point the magnitude cannot be converted. If the publisher adds one, for example from the SVO
+  Filter Profile Service, a program cannot see that it is not from the archive. SVO itself marks this value as calculated,
+  not specified.
+- **We:** add it and write "our choice" in the DESCRIPTION.
+- **Source:** plugin page `mmt9.md`, section 5; <https://svo2.cab.inta-csic.es/theory/fps/index.php?id=Generic/Johnson.V>.
+- **Idea:** a PARAM for the origin of the calibration: declared by the archive, or added by the publisher, and from where.
+
+### 9. Magnitude that is only half calibrated (MMT-9)
+
+- **Archive:** `Mag` is measured in white light with a zero point set by V, without the colour of the star. `MagCalib` is
+  corrected with a colour that the archive fits to the light curve; it can be wrong (46.9 for one star).
+- **Problem:** neither is simply "V". There is no way to say "white light, zero point from V", or to say which colour was
+  used.
+- **We:** filter name `Clear` without an identifier; the colour as a PARAM `b_v_used`; explanations in words.
+- **Source:** plugin page `mmt9.md`, sections 4 and 5.
+- **Idea:** none yet. FRAM (band N) has the same situation with R.
+
+## C. Time
+
+**What the Note offers.** TIMESYS with the time scale, the reference position and the origin. The words "exposure",
+"start" and "middle" are not in the Note.
+
+### 10. Start or middle of the exposure (ASAS-3, MMT-9, FRAM, NGTS)
+
+- **Archive:** MMT-9, FRAM and ASAS-3 do not say which moment the time means. NGTS does not say it clearly either.
+- **Problem:** for ASAS-3 the difference is 90 s. It took a comparison of twelve stars with SuperWASP to find that its
+  time is the start of the exposure.
+- **We:** say it in the description, or say that it is unknown.
+- **Source:** plugin pages `asas3.md` and `ngts_dr2.md`, sections "Time".
+- **Idea:** a word for the moment (start, middle, end, unknown) next to the time column, and the exposure time as a PARAM or
+  a column.
+
+### 11. Unknown time scale or reference position (AAVSO, MMT-9, FRAM)
+
+- **Archive:** AAVSO and MMT-9 give a (Modified) Julian Date and no more. FRAM says UTC, but not whether the time is
+  corrected to the Sun. In AAVSO one observer may have submitted heliocentric times and another not.
+- **What exists:** `UNKNOWN` in both IVOA vocabularies, [timescale](http://www.ivoa.net/rdf/timescale) and
+  [refposition](http://www.ivoa.net/rdf/refposition). This works.
+- **Problem:** partial knowledge is lost. For MMT-9 we know that it is not local time, and that it agrees with UTC to about
+  a minute. Also, one TIMESYS cannot describe rows of different kinds.
+- **Source:** plugin pages `aavso_aid.md`, section 3.1, and `mmt9.md`.
+- **Idea:** a place for the possible error of the time, in seconds.
+
+### 12. One heliocentric correction for the whole image (ASAS-3)
+
+- **Archive:** stars 4 to 6 degrees apart have the same HJD on the same image, although their corrections differ by up to
+  54 s.
+- **Problem:** `HELIOCENTER` promises more than the data have.
+- **Source:** plugin page `asas3.md`.
+- **Idea:** the same as in case 11.
+
+## D. Quality and selection
+
+**What the Note offers.** Nothing: the words "quality", "flag" and "limit" are not in the Note.
+
+### 13. Quality flags (Hipparcos, ASAS-SN, MMT-9)
+
+- **Archive:** Hipparcos and ASAS-SN have bit masks with a documented meaning. MMT-9 has numbers without an explanation.
+- **Problem:** a program cannot learn which rows are good.
+- **We:** Hipparcos: an added column `is_accepted`. ASAS-SN: the meaning of the bits in an INFO.
+- **Source:** plugin pages `hipparcos.md`, section 3, `asassn.md`, section 3, `mmt9.md`.
+- **Idea:** one agreed column or PARAM that says "these rows are good".
+
+### 14. Upper limits (AAVSO, ASAS-SN)
+
+- **Archive:** AAVSO marks "fainter than" with a column `fainterThan`; the limit stands in the column of the magnitude.
+  ASAS-SN writes the limit instead of the magnitude, with the error 99.999.
+- **Problem:** a program takes the limit for a measured magnitude.
+- **We:** AAVSO: unchanged, with the column. ASAS-SN: an empty magnitude and a separate column `limit`.
+- **Source:** plugin pages `aavso_aid.md` and `asassn.md`, section 3.
+- **Idea:** limits in their own column, coupled to the value (group of section A).
+
+### 15. Rows left out by the publisher (MMT-9, FRAM)
+
+- **Archive:** many measurements are bad. For one star only 39 of 4052 pass the quality cuts.
+- **Problem:** the reader should know that rows are missing, and where to find them.
+- **We:** INFO `left_out_rows` (a sentence) and INFO `full_table` (an address).
+- **Source:** plugin pages `mmt9.md`, section 3, and `fram.md`, section 4.
+- **Idea:** agreed names for these two INFOs.
+
+## Smaller remarks on the Note
+
+- The group name MUST be `PHOTCAL`, while other files in use write `photcal` (for example our OGLE service).
+- Links go in two directions: `ref` from the column (the Note) or `FIELDref` in the group (VOTable 1.5 and the example in
+  PhotDM 1.1). Nobody says what is valid when they disagree. See conventions.md, section 2.
+- The zero-point **flux** has the UCD `phot.mag;arith.zp` in the Note. We write `phot.flux;arith.zp`.
+
+## To check before we write a proposal
+
+1. **MIVOT and the Measurements model.** They can couple a value with its error (see Gaia DR2 at GAVO). Can two values share
+   one error? Can the time, the limit and the quality be coupled too? Which programs read it?
+2. Is there a newer version of the Note, or a discussion about one?
+3. Does PhotDM 1.1 have a place for the origin of a calibration (case 8)?
+4. The answers of the MMT-9 and FRAM author may change cases 7 to 11.
