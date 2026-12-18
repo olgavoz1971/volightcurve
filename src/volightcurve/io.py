@@ -24,7 +24,7 @@ from volightcurve.io_meta import (
 )
 from volightcurve.lightcurve import VOLightCurve
 from volightcurve.votable_writer import write_vo_lightcurve
-from volightcurve.time_reference import JD_TO_MJD
+from volightcurve.time_reference import JD_TO_MJD, subtract_time_origin
 
 import numpy as np
 
@@ -493,7 +493,7 @@ def _table_for_votable_codec(volc: VOLightCurve) -> tuple[Table, float]:
         except (TypeError, ValueError):
             epoch = None
         if epoch is not None and epoch >= TIME_OFFSET_ABSOLUTE_JD_THRESHOLD:
-            out.meta["epoch"] = epoch - JD_TO_MJD
+            out.meta["epoch"] = subtract_time_origin(epoch, JD_TO_MJD)
 
     if shifted:
         return out, float(JD_TO_MJD)
@@ -593,6 +593,11 @@ def _votable_kwargs_from_volc(
         kwargs["period"] = float(meta["period"])
     if meta.get("epoch") is not None:
         kwargs["epoch"] = float(meta["epoch"])
+    for key in ("period_note", "epoch_note"):
+        if meta.get(key):
+            kwargs[key] = str(meta[key])
+    if meta.get("epoch_converted") is False:
+        kwargs["epoch_converted"] = False
     if not volc.photdms:
         if calibration.get("FILTER_NAME"):
             kwargs["filter_name"] = str(calibration["FILTER_NAME"])

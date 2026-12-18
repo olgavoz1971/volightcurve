@@ -61,6 +61,7 @@ from .lightcurve import VOLightCurve, astropy_time_scale
 from .model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from .votable_reader import extract_coosys, extract_photdm, extract_timesys
 from .votable_writer import write_vo_lightcurve
+from .ephemeris import add_ephemeris_params
 from .interpretation import (
     apply_non_votable_heuristics,
     assign_label_column_ucd,
@@ -91,6 +92,7 @@ from .vo_unit_codec import (
 
 __all__ = [
     "__version__",
+    "add_ephemeris_params",
     "VOLightCurve",
     "ColumnLink",
     "PhotCal",

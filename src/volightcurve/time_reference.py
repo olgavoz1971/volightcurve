@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 # Julian Date offset for Modified Julian Date: MJD = JD - JD_TO_MJD.
@@ -303,7 +304,23 @@ def absolute_jd_to_time_offset(absolute_jd: float, timeorigin: float | None) -> 
             "Cannot convert an absolute Julian Date to a time offset: "
             "the time origin (TIMESYS timeorigin) is not declared."
         )
-    return float(absolute_jd) - float(timeorigin)
+    return subtract_time_origin(absolute_jd, timeorigin)
+
+
+def subtract_time_origin(value: float, timeorigin: float) -> float:
+    """Subtracts a time origin in decimal, so no binary rounding digits are added.
+
+    ``2460000.123 - 2400000.5`` in binary floating point is ``59999.62300000014``; here it
+    is ``59999.623``. Both numbers are taken as their shortest decimal text (``repr``).
+
+    Args:
+        value (float): Time, for example an absolute Julian Date.
+        timeorigin (float): Origin to subtract.
+
+    Returns:
+        float: The difference, as the float nearest the exact decimal result.
+    """
+    return float(Decimal(repr(float(value))) - Decimal(repr(float(timeorigin))))
 
 
 def normalise_table_epoch_to_absolute_jd(volc: VOLightCurve, raw_epoch) -> float | None:

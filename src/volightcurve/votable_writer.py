@@ -3,6 +3,7 @@
 import io
 import logging
 import re
+from decimal import Decimal
 
 import astropy.units as u
 from astropy.table import Table
@@ -19,6 +20,44 @@ from volightcurve.columns import DEFAULT_TIME_EPOCH_UCD, is_measurement_ucd, is_
 from volightcurve.model import PhotDM
 
 logger = logging.getLogger(__name__)
+
+
+EPHEMERIS_DESCRIPTIONS = {
+    "period": "Period of the variable star",
+    "epoch": "Epoch of the ephemeris: phase zero together with the period",
+}
+
+
+def _origin_text(origin) -> str:
+    """The time origin in words, for example ``JD − 2400000.5``."""
+    value = Decimal(repr(float(origin)))
+    return "full Julian Date" if value == 0 else f"JD − {value}"
+
+
+def ephemeris_description(
+    name: str, note: str | None = None, *, table_time: bool = True, origin=None
+) -> str:
+    """Description of the ``period`` or ``epoch`` PARAM, with where the value comes from.
+
+    Args:
+        name (str): ``period`` or ``epoch``.
+        note (str, optional): Origin of the value, for example a catalogue and the date.
+        table_time (bool): For the epoch: it is in the time system of the table.
+        origin (float, optional): For an epoch not in the time system of the table: the
+            time origin of the time column, which was subtracted from it.
+
+    Returns:
+        str: The description.
+    """
+    text = EPHEMERIS_DESCRIPTIONS[name]
+    if name == "epoch" and table_time:
+        text += ", in the time system of the table"
+    elif name == "epoch" and origin is not None:
+        text += (
+            f", counted from the same origin as the time column ({_origin_text(origin)}); "
+            "time scale and reference position as given by the source, not converted"
+        )
+    return f"{text}. {note.strip()}" if note and note.strip() else text
 
 
 def _unit_text_for_check(unit) -> str:
@@ -336,6 +375,9 @@ def write_vo_lightcurve(
     filter_name: str | None = None,
     period: float | None = None,
     epoch: float | None = None,
+    period_note: str | None = None,
+    epoch_note: str | None = None,
+    epoch_converted: bool = True,
     binary: bool = True,
     coosys_id: str = "system",
     coosys_system: str | None = None,
@@ -404,7 +446,13 @@ def write_vo_lightcurve(
             name written as ``photDM:PhotometryFilter.name`` in the photcal GROUP (and a
             legacy table PARAM ``filter``). Defaults to None.
         period (float, optional): Variability period in days. Defaults to None.
-        epoch (float, optional): Reference time epoch in days. Defaults to None.
+        epoch (float, optional): Epoch of the ephemeris (phase zero, with ``period``), in
+            the time system of the table (``timeorigin`` subtracted). Defaults to None.
+        period_note (str, optional): Where the period comes from, added to its description.
+        epoch_note (str, optional): Where the epoch comes from, added to its description.
+        epoch_converted (bool, optional): False when only the time origin was subtracted
+            from the epoch, not its time scale or reference position converted: the
+            ``epoch`` PARAM then has no ``ref`` and its description says so. Defaults to True.
         binary (bool, optional): If True, encodes table data in BINARY format.
             If False, encodes in TABLEDATA XML format. Defaults to True.
         coosys_id (str, optional): ``COOSYS/@ID`` when writing coordinate metadata.
@@ -608,15 +656,17 @@ def write_vo_lightcurve(
     if period is not None:
         p_per = Param(vot_file, name='period', value=float(period), datatype='double', unit='d')
         p_per.ucd = 'src.var;time.period'
-        p_per.description = 'Period of the variable star'
+        p_per.description = ephemeris_description("period", period_note)
         tab.params.append(p_per)
 
     if epoch is not None:
         p_ep = Param(vot_file, name='epoch', value=float(epoch), datatype='double', unit='d')
         p_ep.ucd = 'time.epoch'
-        if timesys_id:
+        if timesys_id and epoch_converted:
             p_ep.ref = timesys_id
-        p_ep.description = 'Reference time'
+        p_ep.description = ephemeris_description(
+            "epoch", epoch_note, table_time=epoch_converted, origin=timeorigin
+        )
         tab.params.append(p_ep)
 
     if publication_id:
