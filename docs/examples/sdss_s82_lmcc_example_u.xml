@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 6.1.7
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <COOSYS ID="system" system="ICRS"/>
+  <TIMESYS ID="ts" refposition="HELIOCENTER" timeorigin="2400000.5" timescale="UNKNOWN"/>
+  <GROUP ID="photcal_psf" name="photcal">
+   <PARAM ID="filterIdentifier" arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="SLOAN/SDSS.u"/>
+   <PARAM ID="zeroPointFlux" datatype="double" name="zeroPointFlux" ucd="phot.flux;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631">
+    <DESCRIPTION>
+     f0: flux of a zero-magnitude source. SDSS: 'every filter has a
+     zero-point flux density of 3631 Jy'
+     (https://www.sdss4.org/dr17/algorithms/fluxcal/).
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" unit="mag" utype="photDM:PhotCal.zeroPoint.referenceMagnitudeValue" value="0"/>
+   <PARAM ID="magnitudeSystem" arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="AB">
+    <DESCRIPTION>
+     SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag,
+     zAB = zSDSS + 0.02 mag (estimates);
+     https://www.sdss4.org/dr17/algorithms/fluxcal/. Values here are
+     SDSS magnitudes, not corrected.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="zeroPointType" datatype="int" name="zeroPointType" ucd="meta.code" utype="photDM:PhotCal.zeroPoint.type" value="1">
+    <DESCRIPTION>
+     PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux.
+     NOT in the LightCurveTimeSeries Note: proposed.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="softeningParameter" datatype="double" name="softeningParameter" ucd="phot.calib" utype="photDM:AsinhZeroPoint.softeningParameter" value="1.4e-10">
+    <DESCRIPTION>
+     b in units of f0 (maggies), SDSS 'Asinh Softening Parameters'
+     table, https://www.sdss4.org/dr17/algorithms/magnitudes/. m =
+     -2.5/ln(10) [asinh((f/f0)/(2b)) + ln(b)]. NOT in the
+     LightCurveTimeSeries Note: proposed.
+    </DESCRIPTION>
+   </PARAM>
+   <FIELDref ref="psf_lup"/>
+   <FIELDref ref="psf_lup_error"/>
+   <FIELDref ref="psf_flux"/>
+   <FIELDref ref="psf_flux_error"/>
+  </GROUP>
+  <TABLE ID="SDSS_J030000.04_005615.1_u" name="SDSS J030000.04+005615.1 u">
+   <DESCRIPTION>
+    EXAMPLE, built by hand for the IVOA time-series annotation
+    proposal; not issued by SDSS or by any plugin. Source: SDSS Stripe
+    82 Light-Motion Curve Catalogue (Bramich et al. 2008,
+    2008MNRAS.386..887B, section 2.5, Table 3), file
+    RA_03_to_04/00/lc_03_00_00.041_+00_56_14.995_t in
+    LMCC.RA_03_to_04.tar.bz2 (http://das.sdss.org/value_added/stripe_8
+    2_variability/SDSS_82_public/), rows with Filter = 0 (u). Values
+    copied unchanged. Magnitudes are asinh magnitudes (luptitudes);
+    negative fluxes give finite magnitudes. Time: the paper says
+    'Heliocentric Julian date'; the files store it minus 2400000.5
+    (day fractions 0.1-0.5, i.e. night at Apache Point); the time
+    scale is not stated.
+   </DESCRIPTION>
+   <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d">
+    <DESCRIPTION>
+     HJD - 2400000.5 (LMCC column 11)
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="psf_lup" datatype="double" name="psf_lup" ref="photcal_psf" ucd="phot.mag;em.opt" unit="mag">
+    <DESCRIPTION>
+     PSF Luptitude (asinh magnitude), LMCC column 12
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="psf_lup_error" datatype="double" name="psf_lup_error" ref="photcal_psf" ucd="stat.error;phot.mag" unit="mag">
+    <DESCRIPTION>
+     LMCC column 13
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_psf" ucd="phot.flux;em.opt">
+    <DESCRIPTION>
+     PSF Flux 'normalised by the flux from a zero-th magnitude object'
+     (f/f0, maggies; no VOUnit exists), LMCC column 14. Can be
+     negative.
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_psf" ucd="stat.error;phot.flux">
+    <DESCRIPTION>
+     LMCC column 15
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="phot_calib_tag" datatype="short" name="phot_calib_tag" ucd="meta.code.qual">
+    <DESCRIPTION>
+     1 = Calibrated, 0 = Uncalibrated (LMCC column 23)
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="flux_offset" datatype="double" name="flux_offset" ucd="arith.factor;phot.calib">
+    <DESCRIPTION>
+     'Photometric Zero Point': fractional flux offset already applied
+     to the flux values (LMCC column 24); not a PhotDM zero point
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="flags1" datatype="long" name="flags1" ucd="meta.code">
+    <DESCRIPTION>
+     tsObj FLAGS (LMCC column 25)
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="flags2" datatype="long" name="flags2" ucd="meta.code">
+    <DESCRIPTION>
+     tsObj FLAGS2 (LMCC column 26)
+    </DESCRIPTION>
+   </FIELD>
+   <FIELD ID="run" datatype="int" name="run" ucd="meta.id;obs">
+    <DESCRIPTION>
+     SDSS imaging run (LMCC column 1)
+    </DESCRIPTION>
+   </FIELD>
+   <PARAM ID="ra" datatype="double" name="ra" ref="system" ucd="pos.eq.ra;meta.main" unit="deg" value="45.000177293027996">
+    <DESCRIPTION>
+     HLC RA_MEAN
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="dec" datatype="double" name="dec" ref="system" ucd="pos.eq.dec;meta.main" unit="deg" value="0.937494925990095">
+    <DESCRIPTION>
+     HLC DEC_MEAN
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="object" arraysize="*" datatype="char" name="object" ucd="meta.id;meta.main" value="SDSS J030000.04+005615.1">
+    <DESCRIPTION>
+     HLC IAU_NAME (SDSS DR6)
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="bibcode" arraysize="*" datatype="char" name="bibcode" ucd="meta.bib.bibcode" utype="ssa:Curation.Reference" value="2008MNRAS.386..887B"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>51819.48355115</TD>
+      <TD>24.7233</TD>
+      <TD>1.40669</TD>
+      <TD>-2.28815e-11</TD>
+      <TD>3.6398e-10</TD>
+      <TD>0</TD>
+      <TD>1.01425</TD>
+      <TD>142639361</TD>
+      <TD>2097152</TD>
+      <TD>1755</TD>
+     </TR>
+     <TR>
+      <TD>51875.22784335</TD>
+      <TD>22.966</TD>
+      <TD>0.546309</TD>
+      <TD>6.20944e-10</TD>
+      <TD>3.42736e-10</TD>
+      <TD>0</TD>
+      <TD>0.991711</TD>
+      <TD>134250497</TD>
+      <TD>2097152</TD>
+      <TD>1894</TD>
+     </TR>
+     <TR>
+      <TD>52288.13990184</TD>
+      <TD>23.9433</TD>
+      <TD>1.02237</TD>
+      <TD>1.90611e-10</TD>
+      <TD>3.18955e-10</TD>
+      <TD>0</TD>
+      <TD>1.0059</TD>
+      <TD>142606593</TD>
+      <TD>2097152</TD>
+      <TD>2886</TD>
+     </TR>
+     <TR>
+      <TD>52522.44291202</TD>
+      <TD>25.0107</TD>
+      <TD>1.0621</TD>
+      <TD>-9.89228e-11</TD>
+      <TD>2.90496e-10</TD>
+      <TD>0</TD>
+      <TD>1.03211</TD>
+      <TD>134251777</TD>
+      <TD>2097152</TD>
+      <TD>3325</TD>
+     </TR>
+     <TR>
+      <TD>52551.41605944</TD>
+      <TD>25.1601</TD>
+      <TD>0.996654</TD>
+      <TD>-1.40847e-10</TD>
+      <TD>2.87713e-10</TD>
+      <TD>0</TD>
+      <TD>0.996201</TD>
+      <TD>142606593</TD>
+      <TD>2097152</TD>
+      <TD>3355</TD>
+     </TR>
+     <TR>
+      <TD>52578.32133671</TD>
+      <TD>24.1469</TD>
+      <TD>0.892733</TD>
+      <TD>1.30054e-10</TD>
+      <TD>2.53849e-10</TD>
+      <TD>0</TD>
+      <TD>1.00295</TD>
+      <TD>134251777</TD>
+      <TD>2097152</TD>
+      <TD>3438</TD>
+     </TR>
+     <TR>
+      <TD>52910.42005923</TD>
+      <TD>24.9617</TD>
+      <TD>1.5557</TD>
+      <TD>-8.56055e-11</TD>
+      <TD>4.19529e-10</TD>
+      <TD>0</TD>
+      <TD>0.982105</TD>
+      <TD>134219009</TD>
+      <TD>2097152</TD>
+      <TD>4145</TD>
+     </TR>
+     <TR>
+      <TD>52971.26194166</TD>
+      <TD>23.7446</TD>
+      <TD>1.12406</TD>
+      <TD>2.56125e-10</TD>
+      <TD>3.92869e-10</TD>
+      <TD>0</TD>
+      <TD>0.990786</TD>
+      <TD>142639361</TD>
+      <TD>2097152</TD>
+      <TD>4288</TD>
+     </TR>
+     <TR>
+      <TD>53638.44031964</TD>
+      <TD>25.3092</TD>
+      <TD>1.33059</TD>
+      <TD>-1.85357e-10</TD>
+      <TD>4.11521e-10</TD>
+      <TD>0</TD>
+      <TD>1.04067</TD>
+      <TD>142639361</TD>
+      <TD>2097152</TD>
+      <TD>5637</TD>
+     </TR>
+     <TR>
+      <TD>53668.45594201</TD>
+      <TD>22.7598</TD>
+      <TD>1.0751</TD>
+      <TD>7.62319e-10</TD>
+      <TD>8.04162e-10</TD>
+      <TD>0</TD>
+      <TD>1.05391</TD>
+      <TD>134219009</TD>
+      <TD>2097152</TD>
+      <TD>5771</TD>
+     </TR>
+     <TR>
+      <TD>53670.46194565</TD>
+      <TD>23.1133</TD>
+      <TD>0.961113</TD>
+      <TD>5.33943e-10</TD>
+      <TD>5.33703e-10</TD>
+      <TD>0</TD>
+      <TD>0.98606</TD>
+      <TD>134250497</TD>
+      <TD>2097152</TD>
+      <TD>5782</TD>
+     </TR>
+     <TR>
+      <TD>53674.34625267</TD>
+      <TD>23.2478</TD>
+      <TD>0.830459</TD>
+      <TD>4.6316e-10</TD>
+      <TD>4.13968e-10</TD>
+      <TD>0</TD>
+      <TD>0.94951</TD>
+      <TD>142647553</TD>
+      <TD>2097152</TD>
+      <TD>5797</TD>
+     </TR>
+     <TR>
+      <TD>53679.40762638</TD>
+      <TD>26.1098</TD>
+      <TD>0.766072</TD>
+      <TD>-5.08739e-10</TD>
+      <TD>4.09731e-10</TD>
+      <TD>0</TD>
+      <TD>1.01027</TD>
+      <TD>142639361</TD>
+      <TD>2097152</TD>
+      <TD>5820</TD>
+     </TR>
+     <TR>
+      <TD>53700.3547395</TD>
+      <TD>23.7076</TD>
+      <TD>1.10624</TD>
+      <TD>2.69218e-10</TD>
+      <TD>3.95766e-10</TD>
+      <TD>0</TD>
+      <TD>0.96879</TD>
+      <TD>134275073</TD>
+      <TD>2097152</TD>
+      <TD>5905</TD>
+     </TR>
+     <TR>
+      <TD>53705.34121447</TD>
+      <TD>25.2777</TD>
+      <TD>1.71393</TD>
+      <TD>-1.7568e-10</TD>
+      <TD>5.21804e-10</TD>
+      <TD>0</TD>
+      <TD>0.96501</TD>
+      <TD>142639361</TD>
+      <TD>2097152</TD>
+      <TD>5924</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

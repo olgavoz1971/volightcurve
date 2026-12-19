@@ -25,7 +25,7 @@ Sources named "plugin page" are in `docs/providers/` of the package lc_discovery
 | 7 | No zero point exists, or it is unknown | NGTS, AAVSO, MMT-9, FRAM | calibration |
 | 8 | Zero point added by the publisher | MMT-9, FRAM, ASAS-3, SuperWASP | calibration |
 | 9 | Magnitude that is only half calibrated | MMT-9 | calibration |
-| 16 | Negative fluxes; Pogson or asinh magnitudes | ATLAS, SDSS Stripe 82, Rubin | calibration |
+| 16 | Negative fluxes; Pogson or asinh magnitudes | ATLAS, SDSS Stripe 82 (LMCC), Rubin | calibration |
 | 10 | Start or middle of the exposure | ASAS-3, MMT-9, FRAM, NGTS | time |
 | 11 | Unknown time scale or reference position | AAVSO, MMT-9, FRAM | time |
 | 12 | One heliocentric correction for the whole image | ASAS-3 | time |
@@ -214,6 +214,14 @@ not say what to do when one of them is not known. It does not contain the magnit
     logarithm in the Pogson magnitude fails". The softening parameter `b` differs per band. SDSS imaged Stripe 82 many
     times, so there are light curves in these magnitudes (Ivezić's Stripe 82 variable source catalog v1.1: 67,507
     sources, a light curve file each).
+  - **SDSS Stripe 82 Light-Motion Curve Catalogue** (LMCC, Bramich et al. 2008, 2008MNRAS.386..887B, section 2.5,
+    Table 3): 3,700,548 light curves, one text file each, with "PSF Luptitude" and "PSF Flux" ("normalised by the flux
+    from a zero-th magnitude object", f/f0) for every point. Checked on 46,170 points (the first 300 files of
+    `LMCC.RA_03_to_04.tar.bz2`): luptitude and flux agree with the SDSS asinh formula and the SDSS `b` per band to the
+    printed digits (largest difference 0.0001 mag) in all five bands. 1,730 of the 9,234 u points have a negative
+    flux and a finite luptitude, up to 28.42. The files give neither `b` nor f0; the paper sends the reader to Lupton,
+    Gunn & Szalay 1999. Column 24, "Photometric Zero Point", is a "Fractional flux offset applied to the flux values"
+    (0.15 to 1.21 in the points checked), not a calibration for the reader.
 - **Problem:** the Note's group has `zeroPointFlux` and `magnitudeSystem` (section 3.1), but no zero-point type and no
   softening parameter. An asinh magnitude is read as Pogson, which is wrong for faint points; without `b` it cannot be
   turned back into flux at all. A publisher that turns a negative-flux series into magnitudes, or a client that does it
@@ -221,13 +229,33 @@ not say what to do when one of them is not known. It does not contain the magnit
 - **PhotDM 1.1 has it:** `ZeroPoint.type` with 0 Pogson (default), 1 Asinh, 2 LinearFlux (section 3.4.4), the class
   `AsinhZeroPoint` with `softeningParameter` (section 3.6.1), and the asinh formula (section 2, Eq. 14).
 - **We:** ATLAS: we keep the flux and leave the magnitude empty where the flux is zero or negative. SDSS Stripe 82: not
-  yet a plugin. volightcurve has `AsinhZeroPoint` only as a stub.
+  yet a plugin. volightcurve has `AsinhZeroPoint` only as a stub, and it reads an asinh calibration as Pogson
+  (`known_issues.md`, issue 6).
+- **Example:** [`examples/sdss_s82_lmcc_example_u.xml`](examples/sdss_s82_lmcc_example_u.xml) (15 points, 7 with negative
+  flux) and [`examples/sdss_s82_lmcc_example_i.xml`](examples/sdss_s82_lmcc_example_i.xml), the LMCC light curve of
+  SDSS J030000.04+005615.1, values unchanged. Built by hand for this proposal, not by a plugin. The photcal group
+  carries the Note's PARAMs plus the two proposed ones, `zeroPointType` = 1 (`photDM:PhotCal.zeroPoint.type`) and
+  `softeningParameter` (`photDM:AsinhZeroPoint.softeningParameter`, 1.4e-10 for u, 1.8e-10 for i). The same group
+  serves the luptitude and the flux (f/f0) columns. The flux columns have no unit: VOUnit has none for f/f0.
+  Made with [`examples/build_sdss_s82_lmcc_example.py`](examples/build_sdss_s82_lmcc_example.py).
+- **PhotDM 1.1 has mistakes here** (REC-PhotDM-1.1-20221101.pdf; the same in the source, ivoa-std/PhotDM commit
+  89ab257, `PhotDM.tex`):
+  - Eq. 14 (section 2, PDF page 10): `m = 2.5/ln(10) [sinh^-1(f/(2 b f0)) + ln(b)]`, without the leading minus sign.
+  - Table 3 (section 3.6.1, PDF page 25), "Values used for SDSS DR5 asinh magnitudes": `1.4 × 10^10` and so on; SDSS gives
+    `1.4×10-10`.
+  - Eq. 29 (section 3.6.3, PDF page 25): `m = m_R − (−2.5/ln(10)) [...]`, which gives m ≈ −24 for an m ≈ +24 source.
+    Eq. 28 (section 3.6.2, the inverse) and Eq. 45 (appendix A.2) have the right sign.
+  - Appendix A.2, the expansion after Eq. 45: `ln(f/(2bf0)) + sqrt(1 + f²/(4b²f0²))` as a sum, where asinh x is
+    `ln(x + sqrt(1 + x²))`.
 - **Source:** <https://www.sdss4.org/dr17/algorithms/magnitudes/> (section "SDSS Asinh Magnitudes");
   <https://faculty.washington.edu/ivezic/sdss/catalogs/S82variables.html>;
   <https://dp2.lsst.io/tutorials/notebook/201/notebook-201-06.html>;
   <https://dp1.lsst.io/products/catalogs/dia_forced_source.html>; plugin page `atlas.md`;
   <https://www.ivoa.net/documents/PHOTDM/20221101/REC-PhotDM-1.1-20221101.pdf>. Checked on 2026-12-19. The Stripe 82 page
   says only "magnitude"; that its files are asinh is still to be confirmed (Ivezić et al. 2007, AJ 134, 973).
+  LMCC: <https://arxiv.org/abs/0801.4894> (section 2.2, section 2.5, Table 3);
+  <http://das.sdss.org/value_added/stripe_82_variability/SDSS_82_public/>; SDSS `b`, f0 = 3631 Jy and the AB offsets
+  (uAB = uSDSS − 0.04, zAB = zSDSS + 0.02): <https://www.sdss4.org/dr17/algorithms/fluxcal/>.
 - **Idea:** the Note could take over `zeroPointType` and `softeningParameter` from PhotDM 1.1, and say what a magnitude
   column holds where the flux is zero or negative.
 

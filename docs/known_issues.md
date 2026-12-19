@@ -301,3 +301,34 @@ directly, not through this package (see the README, "Read VOTables through this
 package"). To do: report the registry behaviour to Astropy.
 
 **Reproduce:** the two lines above, in a fresh Python process.
+
+## 6. An asinh calibration is read as Pogson
+
+Found 2026-12-19 with the SDSS Stripe 82 LMCC example
+(`docs/examples/sdss_s82_lmcc_example_u.xml`).
+
+**Where:** the VOTable reader, which builds the zero point of a PhotCal GROUP.
+
+**What happens:** the group has `zeroPointType` = 1
+(`photDM:PhotCal.zeroPoint.type`, Asinh in PhotDM 1.1 section 3.4.4) and
+`softeningParameter` = 1.4e-10 (`photDM:AsinhZeroPoint.softeningParameter`).
+`VOLightCurve(path, strict=True)` builds `PogsonZeroPoint zp_mag=0.0 mag
+zp_flux=3631.0 Jy` for all four columns and says nothing about either PARAM.
+`calibration_problems()` reports only the flux columns without a unit.
+
+**Effect:** a silent default. A Pogson conversion of the luptitude 24.7233 gives
+f/f0 ≈ 1.3e-10; the file gives -2.28815e-11 for the same point.
+
+**Suggested fix:** read `photDM:PhotCal.zeroPoint.type` and
+`photDM:AsinhZeroPoint.softeningParameter`. With type 1 and a softening value,
+build `AsinhZeroPoint`. With a type other than 0, or a softening without a type,
+report it in `calibration_problems()` and refuse conversions that do not
+support it (in strict mode raise).
+
+**Reproduce:**
+
+```python
+from volightcurve import VOLightCurve
+lc = VOLightCurve("docs/examples/sdss_s82_lmcc_example_u.xml", strict=True)
+print(lc.photdms["psf_lup"])
+```
