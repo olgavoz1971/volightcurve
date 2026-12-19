@@ -1,0 +1,411 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:mivot="http://www.ivoa.net/xml/mivot" version="1.5" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://vo.ari.uni-heidelberg.de/docs/schemata/VOTable.xsd">
+  <DESCRIPTION>
+This schema contains data re-published from the official
+Gaia mirrors (such as ivo://uni-heidelberg.de/gaia/tap) either to
+support combining its data with local tables (the various Xlite tables)
+or to make the data more accessible to VO clients (e.g., epoch fluxes).
+
+Other Gaia-related data is found in, among others, the gdr2dist, gdr3mock,
+gdr3spec, gedr3auto, gedr3dist, gedr3mock, and gedr3spur schemas.</DESCRIPTION>
+  <INFO name="legal" value=" If you use public Gaia DR2 data in a paper, please take note of `ESAC's guide`_ on how to acknowledge and cite it.  .. _ESAC's guide: http://gea.esac.esa.int/archive/documentation/GDR2/Miscellaneous/sec_credit_and_citation_instructions/"/>
+  <RESOURCE>
+    <INFO name="server_software" value="DaCHS/2.12.2 twistedWeb/22.4.0">Software that produced this VOTable</INFO>
+    <INFO name="server" value="http://dc.g-vo.org">Base URI of the server</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://org.gavo.dc/gaia/q2/ssa">Originating VO resource</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://org.gavo.dc/gaia/q2/dr2epochflux">Originating VO resource</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://org.gavo.dc/gaia/q2/dr2lcone">Originating VO resource</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://org.gavo.dc/gaia/q2/dr2light">Originating VO resource</INFO>
+    <INFO name="publisher" value="The GAVO DC team">Data centre that has delivered the data</INFO>
+    <INFO name="rights" value=" If you use public Gaia DR2 data in a paper, please take note of `ESAC's guide`_ on how to acknowledge and cite it.  .. _ESAC's guide: http://gea.esac.esa.int/archive/documentation/GDR2/Miscellaneous/sec_credit_and_citation_instructions/">Legal conditions applicable to (parts of) the data contained</INFO>
+    <INFO name="request_date" ucd="time.creation" value="2026-06-17T11:28:50Z"/>
+    <INFO name="contact" ucd="meta.email" value="gavo@ari.uni-heidelberg.de">Contact option</INFO>
+    <INFO name="reference_url" ucd="meta.ref.url" value="http://dc.g-vo.org/tableinfo/gaia.instance_G">More information on the data Source</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="GAIA Collaboration">Name of a person or entity that produced a contributing resource</INFO>
+    <COOSYS ID="system" epoch="J2015.5" system="ICRS"/>
+    <TIMESYS ID="ts" refposition="BARYCENTER" timeorigin="0" timescale="TCB"/>
+    <GROUP ID="phot_def" name="photcal">
+      <PARAM arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="GAIA/GAIA2.G"/>
+      <PARAM datatype="double" name="zeroPointFlux" ucd="phot.mag;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="2836.53"/>
+      <PARAM arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="Vega"/>
+      <PARAM datatype="double" name="effectiveWavelength" ucd="em.wl.effective" unit="m" utype="photDM:PhotometryFilter.spectralLocation.value" value="6.23e-7"/>
+      <FIELDref ref="phot" utype="adhoc:location"/>
+    </GROUP>
+    <GROUP ID="phot_def-02" name="photcal">
+      <PARAM arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="GAIA/GAIA2.G"/>
+      <PARAM datatype="double" name="zeroPointFlux" ucd="phot.mag;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="2836.53"/>
+      <PARAM arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="Vega"/>
+      <PARAM datatype="double" name="effectiveWavelength" ucd="em.wl.effective" unit="m" utype="photDM:PhotometryFilter.spectralLocation.value" value="6.23e-7"/>
+      <FIELDref ref="flux" utype="adhoc:location"/>
+    </GROUP>
+    <TABLE name="instance_G">
+      <DESCRIPTION> With data relase 2, the Gaia DPAC released lightcurves for objects
+considered variable. This is such a lightcurve (with invalid points
+removed), for the GAIA/GAIA2.G band.
+
+Note that the magnitudes in phot are blindly converted to flux using
+the zero point given in the metadata. If flux_error/flux&lt;0.1, you can
+use 1.09*flux_error/flux as a good estimate for the error; else the
+distribution is so skewed that you should work with fluxes rather than
+magnitude.
+
+The zero point in the magnitude metadata has been taken from the SVO
+filter profile service.</DESCRIPTION>
+      <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d">
+        <DESCRIPTION>Observation time (JD in barycentric TCB).</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="phot" datatype="double" name="phot" ref="phot_def" ucd="phot.mag;em.opt" unit="mag">
+        <DESCRIPTION>Magnitude in GAIA/GAIA2.G, Vega system.</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="flux" datatype="float" name="flux" ref="phot_def-02" ucd="phot.flux;em.opt" unit="s**-1">
+        <DESCRIPTION>Integrated flux in GAIA/GAIA2.G. This is in CCD electrons per second.</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="flux_error" datatype="float" name="flux_error" ucd="stat.error;phot.flux;em.opt" unit="s**-1">
+        <DESCRIPTION>Error in GAIA/GAIA2.G flux.</DESCRIPTION>
+      </FIELD>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_type" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductType" value="timeseries"/>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_subtype" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductSubtype" value="lightcurve"/>
+      <PARAM arraysize="*" datatype="char" name="source_id" ucd="meta.id;meta.main" value="1866721434011386240">
+        <DESCRIPTION>Gaia DR2 source_id of the object</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="title" arraysize="*" datatype="char" name="title" ucd="meta.title;obs" value="Gaia DR2 G photometry time series for star 1866721434011386240">
+        <DESCRIPTION>Publisher-assigned title of the data set</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="ra" datatype="double" name="ra" ref="system" ucd="pos.eq.ra" value="315.018457397759">
+        <DESCRIPTION>Gaia DR2 RA of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="dec" datatype="double" name="dec" ref="system" ucd="pos.eq.dec" value="35.3014389949649">
+        <DESCRIPTION>Gaia DR2 Dec of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="ssa_location" arraysize="2" datatype="double" name="ssa_location" ucd="pos.eq" value="315.018457397759 35.3014389949649" xtype="point">
+        <DESCRIPTION>Target position as per SSA (a DALI point)</DESCRIPTION>
+      </PARAM>
+      <DATA>
+        <TABLEDATA>
+          <TR>
+            <TD>2456964.614751482</TD>
+            <TD>13.143328575365448</TD>
+            <TD>104238.6</TD>
+            <TD>784.7563</TD>
+          </TR>
+          <TR>
+            <TD>2456964.688753904</TD>
+            <TD>13.145307101711005</TD>
+            <TD>104048.82</TD>
+            <TD>203.05876</TD>
+          </TR>
+          <TR>
+            <TD>2456990.105054711</TD>
+            <TD>13.051750466558255</TD>
+            <TD>113412.21</TD>
+            <TD>520.20483</TD>
+          </TR>
+          <TR>
+            <TD>2457019.3419295456</TD>
+            <TD>13.080361650516496</TD>
+            <TD>110462.62</TD>
+            <TD>115.21836</TD>
+          </TR>
+          <TR>
+            <TD>2457019.4159321445</TD>
+            <TD>13.08556459117348</TD>
+            <TD>109934.54</TD>
+            <TD>126.182106</TD>
+          </TR>
+          <TR>
+            <TD>2457065.898628062</TD>
+            <TD>13.108009650050844</TD>
+            <TD>107685.23</TD>
+            <TD>389.94226</TD>
+          </TR>
+          <TR>
+            <TD>2457066.074785681</TD>
+            <TD>13.104134408751403</TD>
+            <TD>108070.27</TD>
+            <TD>74.146286</TD>
+          </TR>
+          <TR>
+            <TD>2457066.1487640734</TD>
+            <TD>13.1098228875236</TD>
+            <TD>107505.54</TD>
+            <TD>188.28925</TD>
+          </TR>
+          <TR>
+            <TD>2457066.3249472557</TD>
+            <TD>13.10128412195699</TD>
+            <TD>108354.35</TD>
+            <TD>96.139435</TD>
+          </TR>
+          <TR>
+            <TD>2457066.3989527393</TD>
+            <TD>13.10099557749301</TD>
+            <TD>108383.15</TD>
+            <TD>105.11608</TD>
+          </TR>
+          <TR>
+            <TD>2457081.5825963076</TD>
+            <TD>13.008353856528398</TD>
+            <TD>118037.08</TD>
+            <TD>1208.8011</TD>
+          </TR>
+          <TR>
+            <TD>2457081.6566034523</TD>
+            <TD>13.031208868505574</TD>
+            <TD>115578.34</TD>
+            <TD>195.55319</TD>
+          </TR>
+          <TR>
+            <TD>2457081.832762772</TD>
+            <TD>13.001301277300179</TD>
+            <TD>118806.305</TD>
+            <TD>1245.4635</TD>
+          </TR>
+          <TR>
+            <TD>2457081.906770964</TD>
+            <TD>13.031768797857135</TD>
+            <TD>115518.75</TD>
+            <TD>109.625305</TD>
+          </TR>
+          <TR>
+            <TD>2457130.3938809815</TD>
+            <TD>13.0858997425787</TD>
+            <TD>109900.61</TD>
+            <TD>82.09909</TD>
+          </TR>
+          <TR>
+            <TD>2457130.5700473306</TD>
+            <TD>13.086879811763072</TD>
+            <TD>109801.45</TD>
+            <TD>183.3677</TD>
+          </TR>
+          <TR>
+            <TD>2457160.812671543</TD>
+            <TD>12.990842888892727</TD>
+            <TD>119956.24</TD>
+            <TD>106.287735</TD>
+          </TR>
+          <TR>
+            <TD>2457188.0564631657</TD>
+            <TD>13.093987708674112</TD>
+            <TD>109084.97</TD>
+            <TD>501.87973</TD>
+          </TR>
+          <TR>
+            <TD>2457188.1304746564</TD>
+            <TD>13.101001387701364</TD>
+            <TD>108382.57</TD>
+            <TD>539.2405</TD>
+          </TR>
+          <TR>
+            <TD>2457230.2618075702</TD>
+            <TD>13.089965447188732</TD>
+            <TD>109489.84</TD>
+            <TD>929.10767</TD>
+          </TR>
+          <TR>
+            <TD>2457230.3358171373</TD>
+            <TD>13.100171844427985</TD>
+            <TD>108465.41</TD>
+            <TD>580.75854</TD>
+          </TR>
+          <TR>
+            <TD>2457242.0168405203</TD>
+            <TD>13.139704489851313</TD>
+            <TD>104587.12</TD>
+            <TD>144.96997</TD>
+          </TR>
+          <TR>
+            <TD>2457242.090848804</TD>
+            <TD>13.13877483934719</TD>
+            <TD>104676.71</TD>
+            <TD>91.06097</TD>
+          </TR>
+          <TR>
+            <TD>2457288.200282992</TD>
+            <TD>13.244023901781782</TD>
+            <TD>95005.87</TD>
+            <TD>103.232765</TD>
+          </TR>
+          <TR>
+            <TD>2457301.777669793</TD>
+            <TD>13.233471628217451</TD>
+            <TD>95933.734</TD>
+            <TD>256.56644</TD>
+          </TR>
+          <TR>
+            <TD>2457301.9538197825</TD>
+            <TD>13.224941270942091</TD>
+            <TD>96690.43</TD>
+            <TD>73.009895</TD>
+          </TR>
+          <TR>
+            <TD>2457369.2196098543</TD>
+            <TD>13.256924565298347</TD>
+            <TD>93883.695</TD>
+            <TD>141.18257</TD>
+          </TR>
+          <TR>
+            <TD>2457395.9637804604</TD>
+            <TD>13.159863430417987</TD>
+            <TD>102663.16</TD>
+            <TD>318.2804</TD>
+          </TR>
+          <TR>
+            <TD>2457446.1992984903</TD>
+            <TD>13.106650573580444</TD>
+            <TD>107820.11</TD>
+            <TD>111.75158</TD>
+          </TR>
+          <TR>
+            <TD>2457446.375459385</TD>
+            <TD>13.103625026194251</TD>
+            <TD>108120.984</TD>
+            <TD>145.70581</TD>
+          </TR>
+          <TR>
+            <TD>2457446.4494390027</TD>
+            <TD>13.105192828955577</TD>
+            <TD>107964.97</TD>
+            <TD>185.77774</TD>
+          </TR>
+          <TR>
+            <TD>2457446.625625258</TD>
+            <TD>13.099763974466097</TD>
+            <TD>108506.164</TD>
+            <TD>723.069</TD>
+          </TR>
+          <TR>
+            <TD>2457463.6336232</TD>
+            <TD>13.030502392158379</TD>
+            <TD>115653.57</TD>
+            <TD>102.266785</TD>
+          </TR>
+          <TR>
+            <TD>2457463.7076316085</TD>
+            <TD>13.030362897946631</TD>
+            <TD>115668.43</TD>
+            <TD>124.907585</TD>
+          </TR>
+          <TR>
+            <TD>2457463.883794405</TD>
+            <TD>13.02936852134825</TD>
+            <TD>115774.414</TD>
+            <TD>386.66046</TD>
+          </TR>
+          <TR>
+            <TD>2457463.957804125</TD>
+            <TD>13.034002460099511</TD>
+            <TD>115281.34</TD>
+            <TD>98.17859</TD>
+          </TR>
+          <TR>
+            <TD>2457507.3690639553</TD>
+            <TD>13.019767051357599</TD>
+            <TD>116802.78</TD>
+            <TD>137.40857</TD>
+          </TR>
+          <TR>
+            <TD>2457507.443075384</TD>
+            <TD>13.01447735970125</TD>
+            <TD>117373.23</TD>
+            <TD>457.4692</TD>
+          </TR>
+        </TABLEDATA>
+      </DATA>
+    </TABLE>
+    <RESOURCE type="meta">
+      <mivot:VODML>
+        <mivot:MODEL name="votable" url="urn:dachsjunk:not-model:votable"/>
+        <mivot:MODEL name="ndcube" url="urn:dachsjunk:not-model:ndcube"/>
+        <mivot:MODEL name="phot"/>
+        <mivot:MODEL name="ivoa" url="http://www.ivoa.net/xml/VODML/v1"/>
+        <mivot:MODEL name="ds" url="urn:dachsjunk:not-model:ds"/>
+        <mivot:TEMPLATES>
+          <mivot:INSTANCE ID="ndhohssbspha" dmtype="votable:Coords">
+            <mivot:ATTRIBUTE dmrole="time">
+              <mivot:INSTANCE ID="ndhohsobwspa" dmtype="votable:TimeCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndhohsobwmpa" dmtype="votable:TimeFrame">
+                    <mivot:ATTRIBUTE dmrole="timescale" dmtype="ivoa:string" value="TCB"/>
+                    <mivot:ATTRIBUTE dmrole="refPosition" dmtype="ivoa:string" value="BARYCENTER"/>
+                    <mivot:ATTRIBUTE dmrole="time0" dmtype="ivoa:string" value="0"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+                <mivot:ATTRIBUTE dmrole="location" ref="obs_time"/>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="space">
+              <mivot:INSTANCE ID="ndhohsobwbha" dmtype="votable:SphericalCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndhohsobwlha" dmtype="votable:SpaceFrame">
+                    <mivot:ATTRIBUTE dmrole="orientation" dmtype="ivoa:string" value="ICRS"/>
+                    <mivot:ATTRIBUTE dmrole="epoch" dmtype="ivoa:string" value="J2015.5"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+                <mivot:ATTRIBUTE dmrole="longitude" ref="ra"/>
+                <mivot:ATTRIBUTE dmrole="latitude" ref="dec"/>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndhohsowlasa" dmtype="ndcube:Cube">
+            <mivot:ATTRIBUTE dmrole="independent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="obs_time"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="dependent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="phot"/>
+                <mivot:ATTRIBUTE ref="flux"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndhohsobddea" dmtype="phot:PhotCal">
+            <mivot:ATTRIBUTE dmrole="filterIdentifier" dmtype="ivoa:string" value="GAIA/GAIA2.G"/>
+            <mivot:ATTRIBUTE dmrole="zeroPointFlux" dmtype="ivoa:string" value="2836.53"/>
+            <mivot:ATTRIBUTE dmrole="magnitudeSystem" dmtype="ivoa:string" value="Vega"/>
+            <mivot:ATTRIBUTE dmrole="effectiveWavelength" dmtype="ivoa:string" value="6.23e-7"/>
+            <mivot:ATTRIBUTE dmrole="value" ref="phot"/>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndhohsowdspa" dmtype="phot:PhotCal">
+            <mivot:ATTRIBUTE dmrole="filterIdentifier" dmtype="ivoa:string" value="GAIA/GAIA2.G"/>
+            <mivot:ATTRIBUTE dmrole="zeroPointFlux" dmtype="ivoa:string" value="2836.53"/>
+            <mivot:ATTRIBUTE dmrole="magnitudeSystem" dmtype="ivoa:string" value="Vega"/>
+            <mivot:ATTRIBUTE dmrole="effectiveWavelength" dmtype="ivoa:string" value="6.23e-7"/>
+            <mivot:ATTRIBUTE dmrole="value" ref="flux"/>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndhohsodgapa" dmtype="ivoa:Measurement">
+            <mivot:ATTRIBUTE dmrole="value" ref="flux"/>
+            <mivot:ATTRIBUTE dmrole="statError" ref="flux_error"/>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndhohssbsnha" dmtype="ds:Dataset">
+            <mivot:ATTRIBUTE dmrole="dataProductType" dmtype="ivoa:string" value="TIMESERIES"/>
+            <mivot:ATTRIBUTE dmrole="title" ref="title"/>
+            <mivot:ATTRIBUTE dmrole="curation">
+              <mivot:INSTANCE ID="ndhohsuntaha" dmtype="ds:Curation">
+                <mivot:ATTRIBUTE dmrole="calibLevel" dmtype="ivoa:string" value="1"/>
+                <mivot:ATTRIBUTE dmrole="publisher">
+                  <mivot:INSTANCE ID="ndhohsunhhsa" dmtype="ds:Publisher">
+                    <mivot:ATTRIBUTE dmrole="name" dmtype="ivoa:string" value="GAVO Data Center"/>
+                    <mivot:ATTRIBUTE dmrole="publisherId" dmtype="ivoa:string" value="ivo://org.gavo.dc"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="target">
+              <mivot:INSTANCE ID="ndhohssltnea" dmtype="ds:AstroTarget">
+                <mivot:ATTRIBUTE dmrole="position">
+                  <mivot:COLLECTION>
+                    <mivot:ATTRIBUTE ref="ra"/>
+                    <mivot:ATTRIBUTE ref="dec"/>
+                    <mivot:ATTRIBUTE ref="ssa_location"/>
+                  </mivot:COLLECTION>
+                </mivot:ATTRIBUTE>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+        </mivot:TEMPLATES>
+      </mivot:VODML>
+    </RESOURCE>
+  </RESOURCE>
+</VOTABLE>

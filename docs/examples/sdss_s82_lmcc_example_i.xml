@@ -5,31 +5,34 @@
  <RESOURCE type="results">
   <COOSYS ID="system" system="ICRS"/>
   <TIMESYS ID="ts" refposition="HELIOCENTER" timeorigin="2400000.5" timescale="UNKNOWN"/>
-  <GROUP ID="photcal_psf" name="photcal">
-   <PARAM ID="filterIdentifier" arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="SLOAN/SDSS.i"/>
-   <PARAM ID="zeroPointFlux" datatype="double" name="zeroPointFlux" ucd="phot.flux;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631">
+  <GROUP ID="photcal_lup" name="photcal">
+   <PARAM ID="photcal_lup_filterIdentifier" arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="SLOAN/SDSS.i"/>
+   <PARAM ID="photcal_lup_zeroPointFlux" datatype="double" name="zeroPointFlux" ucd="phot.flux;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631">
     <DESCRIPTION>
-     f0: flux of a zero-magnitude source. SDSS: 'every filter has a
-     zero-point flux density of 3631 Jy'
+     f0: SDSS: 'every filter has a zero-point flux density of 3631 Jy'
      (https://www.sdss4.org/dr17/algorithms/fluxcal/).
     </DESCRIPTION>
    </PARAM>
-   <PARAM ID="zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" unit="mag" utype="photDM:PhotCal.zeroPoint.referenceMagnitudeValue" value="0"/>
-   <PARAM ID="magnitudeSystem" arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="AB">
+   <PARAM ID="photcal_lup_zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" unit="mag" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="0">
     <DESCRIPTION>
-     SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag,
-     zAB = zSDSS + 0.02 mag (estimates);
-     https://www.sdss4.org/dr17/algorithms/fluxcal/. Values here are
-     SDSS magnitudes, not corrected.
+     m_R, PhotDM 1.1 section 3.6.3.
     </DESCRIPTION>
    </PARAM>
-   <PARAM ID="zeroPointType" datatype="int" name="zeroPointType" ucd="meta.code" utype="photDM:PhotCal.zeroPoint.type" value="1">
+   <PARAM ID="photcal_lup_magnitudeSystem" arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="AB">
+    <DESCRIPTION>
+     SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag,
+     zAB = zSDSS + 0.02 mag (estimates, 'not precise to better than
+     0.01 mag'); https://www.sdss4.org/dr17/algorithms/fluxcal/.
+     Values not corrected.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="photcal_lup_zeroPointType" datatype="int" name="zeroPointType" ucd="meta.code" utype="photDM:PhotCal.zeroPoint.type" value="1">
     <DESCRIPTION>
      PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux.
      NOT in the LightCurveTimeSeries Note: proposed.
     </DESCRIPTION>
    </PARAM>
-   <PARAM ID="softeningParameter" datatype="double" name="softeningParameter" ucd="phot.calib" utype="photDM:AsinhZeroPoint.softeningParameter" value="1.8e-10">
+   <PARAM ID="photcal_lup_softeningParameter" datatype="double" name="softeningParameter" ucd="phot.calib" utype="photDM:AsinhZeroPoint.softeningParameter" value="1.8e-10">
     <DESCRIPTION>
      b in units of f0 (maggies), SDSS 'Asinh Softening Parameters'
      table, https://www.sdss4.org/dr17/algorithms/magnitudes/. m =
@@ -39,6 +42,36 @@
    </PARAM>
    <FIELDref ref="psf_lup"/>
    <FIELDref ref="psf_lup_error"/>
+  </GROUP>
+  <GROUP ID="photcal_flux" name="photcal">
+   <PARAM ID="photcal_flux_filterIdentifier" arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="SLOAN/SDSS.i"/>
+   <PARAM ID="photcal_flux_zeroPointFlux" datatype="double" name="zeroPointFlux" ucd="phot.flux;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631">
+    <DESCRIPTION>
+     f0: SDSS: 'every filter has a zero-point flux density of 3631 Jy'
+     (https://www.sdss4.org/dr17/algorithms/fluxcal/).
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="photcal_flux_zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="1">
+    <DESCRIPTION>
+     m_R, the 'measurement of reference' of a linear-flux zero point
+     (PhotDM 1.1 section 3.7, Eq. 30: f = f0 m / m_R): 1 maggy = f0.
+     For nanomaggies m_R would be 1e9.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="photcal_flux_magnitudeSystem" arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="AB">
+    <DESCRIPTION>
+     SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag,
+     zAB = zSDSS + 0.02 mag (estimates, 'not precise to better than
+     0.01 mag'); https://www.sdss4.org/dr17/algorithms/fluxcal/.
+     Values not corrected.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="photcal_flux_zeroPointType" datatype="int" name="zeroPointType" ucd="meta.code" utype="photDM:PhotCal.zeroPoint.type" value="2">
+    <DESCRIPTION>
+     PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux.
+     NOT in the LightCurveTimeSeries Note: proposed.
+    </DESCRIPTION>
+   </PARAM>
    <FIELDref ref="psf_flux"/>
    <FIELDref ref="psf_flux_error"/>
   </GROUP>
@@ -62,24 +95,24 @@
      HJD - 2400000.5 (LMCC column 11)
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_lup" datatype="double" name="psf_lup" ref="photcal_psf" ucd="phot.mag;em.opt" unit="mag">
+   <FIELD ID="psf_lup" datatype="double" name="psf_lup" ref="photcal_lup" ucd="phot.mag;em.opt" unit="mag">
     <DESCRIPTION>
      PSF Luptitude (asinh magnitude), LMCC column 12
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_lup_error" datatype="double" name="psf_lup_error" ref="photcal_psf" ucd="stat.error;phot.mag" unit="mag">
+   <FIELD ID="psf_lup_error" datatype="double" name="psf_lup_error" ref="photcal_lup" ucd="stat.error;phot.mag" unit="mag">
     <DESCRIPTION>
      LMCC column 13
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_psf" ucd="phot.flux;em.opt">
+   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_flux" ucd="phot.flux;em.opt">
     <DESCRIPTION>
      PSF Flux 'normalised by the flux from a zero-th magnitude object'
      (f/f0, maggies; no VOUnit exists), LMCC column 14. Can be
      negative.
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_psf" ucd="stat.error;phot.flux">
+   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_flux" ucd="stat.error;phot.flux">
     <DESCRIPTION>
      LMCC column 15
     </DESCRIPTION>

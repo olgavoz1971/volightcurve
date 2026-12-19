@@ -1,8 +1,9 @@
 """Example asinh-magnitude VOTable from one SDSS Stripe 82 LMCC light curve (one band).
 
 Built for the IVOA time-series annotation proposal (annotation_use_cases.md, use case 16).
-Values are copied unchanged from the LMCC file; the photcal group adds the proposed
-zeroPointType and softeningParameter PARAMs.
+Values are copied unchanged from the LMCC file. Two photcal groups: the luptitudes get an asinh
+zero point (zeroPointType 1, softeningParameter), the maggies a linear-flux zero point
+(zeroPointType 2, reference value 1); both PARAMs are proposed, not in the Note.
 
 Inputs (Bramich et al. 2008, http://das.sdss.org/value_added/stripe_82_variability/SDSS_82_public/):
 LMCC.RA_03_to_04.tar.bz2 and HLC.RA_03_to_04.fits.gz. Downloaded files are untrusted: keep them in
@@ -44,37 +45,58 @@ res = Resource(type="results"); vot.resources.append(res)
 res.time_systems.append(TimeSys(ID="ts", config={"version_1_4_or_later": True}, timeorigin=2400000.5, timescale="UNKNOWN", refposition="HELIOCENTER"))
 res.coordinate_systems.append(CooSys(ID="system", system="ICRS"))
 
-g = Group(vot, ID="photcal_psf", name="photcal")
 def P(**kw):
     desc = kw.pop("description", None)
     p = Param(vot, **kw)
     if desc: p.description = desc
     return p
-g.entries.extend([
-    P(ID="filterIdentifier", name="filterIdentifier", datatype="char", arraysize="*", ucd="meta.id;instr.filter",
-      utype="photDM:PhotometryFilter.identifier", value=SVO),
-    P(ID="zeroPointFlux", name="zeroPointFlux", datatype="double", unit="Jy", ucd="phot.flux;arith.zp",
-      utype="photDM:PhotCal.zeroPoint.flux.value", value=3631.0,
-      description="f0: flux of a zero-magnitude source. SDSS: 'every filter has a zero-point flux density of 3631 Jy' "
-                  "(https://www.sdss4.org/dr17/algorithms/fluxcal/)."),
-    P(ID="zeroPointReferenceMagnitude", name="zeroPointReferenceMagnitude", datatype="double", unit="mag",
-      ucd="phot.mag;arith.zp", utype="photDM:PhotCal.zeroPoint.referenceMagnitudeValue", value=0.0),
-    P(ID="magnitudeSystem", name="magnitudeSystem", datatype="char", arraysize="*", ucd="meta.code",
-      utype="photDM:PhotCal.magnitudeSystem.type", value="AB",
-      description="SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag, zAB = zSDSS + 0.02 mag (estimates); "
-                  "https://www.sdss4.org/dr17/algorithms/fluxcal/. Values here are SDSS magnitudes, not corrected."),
-    P(ID="zeroPointType", name="zeroPointType", datatype="int", ucd="meta.code",
-      utype="photDM:PhotCal.zeroPoint.type", value=1,
-      description="PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux. NOT in the LightCurveTimeSeries Note: proposed."),
-    P(ID="softeningParameter", name="softeningParameter", datatype="double", ucd="phot.calib",
-      utype="photDM:AsinhZeroPoint.softeningParameter", value=B,
-      description="b in units of f0 (maggies), SDSS 'Asinh Softening Parameters' table, "
-                  "https://www.sdss4.org/dr17/algorithms/magnitudes/. m = -2.5/ln(10) [asinh((f/f0)/(2b)) + ln(b)]. "
-                  "NOT in the LightCurveTimeSeries Note: proposed."),
-])
-for ref in ("psf_lup", "psf_lup_error", "psf_flux", "psf_flux_error"):
-    g.entries.append(FieldRef(g, ref))
-res.groups.append(g)
+
+F0_DESC = ("f0: SDSS: 'every filter has a zero-point flux density of 3631 Jy' "
+           "(https://www.sdss4.org/dr17/algorithms/fluxcal/).")
+SYS_DESC = ("SDSS: 'intended to be on the AB system'; uAB = uSDSS - 0.04 mag, zAB = zSDSS + 0.02 mag (estimates, "
+            "'not precise to better than 0.01 mag'); https://www.sdss4.org/dr17/algorithms/fluxcal/. Values not corrected.")
+TYPE_DESC = ("PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux. "
+             "NOT in the LightCurveTimeSeries Note: proposed.")
+
+
+def photcal_group(gid, zp_type, ref_value, ref_unit, ref_desc, extra, refs):
+    """One PhotCal GROUP; PARAM IDs carry the group id, PARAM names are the Note's."""
+    g = Group(vot, ID=gid, name="photcal")
+    g.entries.extend([
+        P(ID=f"{gid}_filterIdentifier", name="filterIdentifier", datatype="char", arraysize="*",
+          ucd="meta.id;instr.filter", utype="photDM:PhotometryFilter.identifier", value=SVO),
+        P(ID=f"{gid}_zeroPointFlux", name="zeroPointFlux", datatype="double", unit="Jy", ucd="phot.flux;arith.zp",
+          utype="photDM:PhotCal.zeroPoint.flux.value", value=3631.0, description=F0_DESC),
+        P(ID=f"{gid}_zeroPointReferenceMagnitude", name="zeroPointReferenceMagnitude", datatype="double",
+          unit=ref_unit, ucd="phot.mag;arith.zp", utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value",
+          value=ref_value, description=ref_desc),
+        P(ID=f"{gid}_magnitudeSystem", name="magnitudeSystem", datatype="char", arraysize="*", ucd="meta.code",
+          utype="photDM:PhotCal.magnitudeSystem.type", value="AB", description=SYS_DESC),
+        P(ID=f"{gid}_zeroPointType", name="zeroPointType", datatype="int", ucd="meta.code",
+          utype="photDM:PhotCal.zeroPoint.type", value=zp_type, description=TYPE_DESC),
+        *extra,
+    ])
+    for ref in refs:
+        g.entries.append(FieldRef(g, ref))
+    res.groups.append(g)
+
+
+# Asinh magnitudes (luptitudes): PhotDM 1.1 section 3.6.
+photcal_group(
+    "photcal_lup", 1, 0.0, "mag", "m_R, PhotDM 1.1 section 3.6.3.",
+    [P(ID="photcal_lup_softeningParameter", name="softeningParameter", datatype="double", ucd="phot.calib",
+       utype="photDM:AsinhZeroPoint.softeningParameter", value=B,
+       description="b in units of f0 (maggies), SDSS 'Asinh Softening Parameters' table, "
+                   "https://www.sdss4.org/dr17/algorithms/magnitudes/. m = -2.5/ln(10) [asinh((f/f0)/(2b)) + ln(b)]. "
+                   "NOT in the LightCurveTimeSeries Note: proposed.")],
+    ("psf_lup", "psf_lup_error"))
+
+# Maggies (f/f0): PhotDM 1.1 section 3.7, linear flux, f = f0 * m / m_R.
+photcal_group(
+    "photcal_flux", 2, 1.0, None,
+    "m_R, the 'measurement of reference' of a linear-flux zero point (PhotDM 1.1 section 3.7, Eq. 30: "
+    "f = f0 m / m_R): 1 maggy = f0. For nanomaggies m_R would be 1e9.",
+    [], ("psf_flux", "psf_flux_error"))
 
 tab = TableElement(vot, name=f"{iau} {BAND}"); res.tables.append(tab)
 tab.description = (
@@ -92,11 +114,11 @@ def fld(**kw):
     if desc: f.description = desc
     F.append(f)
 fld(ID="obs_time", name="obs_time", datatype="double", unit="d", ucd="time.epoch", ref="ts", description="HJD - 2400000.5 (LMCC column 11)")
-fld(ID="psf_lup", name="psf_lup", datatype="double", unit="mag", ucd="phot.mag;em.opt", ref="photcal_psf", description="PSF Luptitude (asinh magnitude), LMCC column 12")
-fld(ID="psf_lup_error", name="psf_lup_error", datatype="double", unit="mag", ucd="stat.error;phot.mag", ref="photcal_psf", description="LMCC column 13")
-fld(ID="psf_flux", name="psf_flux", datatype="double", ucd="phot.flux;em.opt", ref="photcal_psf",
+fld(ID="psf_lup", name="psf_lup", datatype="double", unit="mag", ucd="phot.mag;em.opt", ref="photcal_lup", description="PSF Luptitude (asinh magnitude), LMCC column 12")
+fld(ID="psf_lup_error", name="psf_lup_error", datatype="double", unit="mag", ucd="stat.error;phot.mag", ref="photcal_lup", description="LMCC column 13")
+fld(ID="psf_flux", name="psf_flux", datatype="double", ucd="phot.flux;em.opt", ref="photcal_flux",
     description="PSF Flux 'normalised by the flux from a zero-th magnitude object' (f/f0, maggies; no VOUnit exists), LMCC column 14. Can be negative.")
-fld(ID="psf_flux_error", name="psf_flux_error", datatype="double", ucd="stat.error;phot.flux", ref="photcal_psf", description="LMCC column 15")
+fld(ID="psf_flux_error", name="psf_flux_error", datatype="double", ucd="stat.error;phot.flux", ref="photcal_flux", description="LMCC column 15")
 fld(ID="phot_calib_tag", name="phot_calib_tag", datatype="short", ucd="meta.code.qual", description="1 = Calibrated, 0 = Uncalibrated (LMCC column 23)")
 fld(ID="flux_offset", name="flux_offset", datatype="double", ucd="arith.factor;phot.calib",
     description="'Photometric Zero Point': fractional flux offset already applied to the flux values (LMCC column 24); not a PhotDM zero point")

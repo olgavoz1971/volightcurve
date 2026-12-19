@@ -319,6 +319,11 @@ zp_flux=3631.0 Jy` for all four columns and says nothing about either PARAM.
 **Effect:** a silent default. A Pogson conversion of the luptitude 24.7233 gives
 f/f0 ≈ 1.3e-10; the file gives -2.28815e-11 for the same point.
 
+The same for a linear-flux group (`zeroPointType` = 2, reference value 1, no
+unit; the maggy group of the same file): it becomes `PogsonZeroPoint
+zp_mag=1.0 mag zp_flux=3631.0 Jy`. The PARAM has no unit; the reader gives it
+`mag`.
+
 **Suggested fix:** read `photDM:PhotCal.zeroPoint.type` and
 `photDM:AsinhZeroPoint.softeningParameter`. With type 1 and a softening value,
 build `AsinhZeroPoint`. With a type other than 0, or a softening without a type,
@@ -331,4 +336,5 @@ support it (in strict mode raise).
 from volightcurve import VOLightCurve
 lc = VOLightCurve("docs/examples/sdss_s82_lmcc_example_u.xml", strict=True)
 print(lc.photdms["psf_lup"])
+print(lc.photdms["psf_flux"])
 ```
