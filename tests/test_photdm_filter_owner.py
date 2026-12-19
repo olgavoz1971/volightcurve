@@ -37,7 +37,10 @@ def test_two_different_filters_are_refused():
 
 
 def test_reference_magnitude_is_written_with_the_photdm_11_name_and_read_back():
-    """The writer uses ``referenceMagnitudeValue``; the reader also takes the old spelling."""
+    """The writer uses the PhotDM 1.1 UType ``referenceMagnitude.value`` (REC Appendix C).
+
+    ``referenceMagnitudeValue`` is the VO-DML id, not a UType; earlier files with it are still read.
+    """
     table = Table({"time": [1.0, 2.0], "mag": [10.0, 11.0]})
     table["time"].info.meta = {"ucd": "time.epoch"}
     table["mag"].info.meta = {"ucd": "phot.mag"}
@@ -45,8 +48,8 @@ def test_reference_magnitude_is_written_with_the_photdm_11_name_and_read_back():
     buffer = io.BytesIO()
     write_vo_lightcurve(buffer, table, "t", timescale="TDB", timeorigin=0.0, photdms={"mag": photdm})
     text = buffer.getvalue().decode()
-    assert "photDM:PhotCal.zeroPoint.referenceMagnitudeValue" in text
-    assert "referenceMagnitude.value" not in text
+    assert "photDM:PhotCal.zeroPoint.referenceMagnitude.value" in text
+    assert "referenceMagnitudeValue" not in text
     back = VOLightCurve(io.BytesIO(buffer.getvalue()))
     assert back.photdms["mag"].photcal.zp_mag.value == 0.0
 

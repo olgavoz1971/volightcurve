@@ -323,7 +323,7 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
             unit=to_wire(to_internal(params["zero_point_flux_unit"])))
     if params["zero_point_ref_mag"] is not None:
         add("zeroPointReferenceMagnitude", float(params["zero_point_ref_mag"]), "double",
-            "photDM:PhotCal.zeroPoint.referenceMagnitudeValue", "phot.mag;arith.zp",
+            "photDM:PhotCal.zeroPoint.referenceMagnitude.value", "phot.mag;arith.zp",
             unit=params["zero_point_ref_mag_unit"])
     if params["magnitude_system"]:
         add("magnitudeSystem", str(params["magnitude_system"]), "char",

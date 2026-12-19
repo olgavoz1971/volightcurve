@@ -299,10 +299,11 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
         return column_of(ref, getattr(target, "name", None))
 
     UT_FLUX = "photDM:PhotCal.zeroPoint.flux.value"
-    # PhotDM 1.1 attribute name; the older spelling ``...referenceMagnitude.value`` that
-    # earlier files carry is still read.
-    UT_MAG = "photDM:PhotCal.zeroPoint.referenceMagnitudeValue"
-    UT_MAG_LEGACY = "photDM:PhotCal.zeroPoint.referenceMagnitude.value"
+    # The PhotDM 1.1 UType (REC Appendix C; section 3.4.2). ``...referenceMagnitudeValue``
+    # is not a UType: it mixes the UType path with the VO-DML id ZeroPoint.referenceMagnitudeValue
+    # (for MIVOT). This package wrote it until 2026-12-19, so it is still read.
+    UT_MAG = "photDM:PhotCal.zeroPoint.referenceMagnitude.value"
+    UT_MAG_LEGACY = "photDM:PhotCal.zeroPoint.referenceMagnitudeValue"
     UT_MAG_SYS = "photDM:PhotCal.magnitudeSystem.type"
     UT_FILTER = "photDM:PhotometryFilter.identifier"
     UT_FILTER_NAME = "photDM:PhotometryFilter.name"
