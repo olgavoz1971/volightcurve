@@ -25,6 +25,7 @@ Sources named "plugin page" are in `docs/providers/` of the package lc_discovery
 | 7 | No zero point exists, or it is unknown | NGTS, AAVSO, MMT-9, FRAM | calibration |
 | 8 | Zero point added by the publisher | MMT-9, FRAM, ASAS-3, SuperWASP | calibration |
 | 9 | Magnitude that is only half calibrated | MMT-9 | calibration |
+| 16 | Negative fluxes; Pogson or asinh magnitudes | ATLAS, SDSS Stripe 82, Rubin | calibration |
 | 10 | Start or middle of the exposure | ASAS-3, MMT-9, FRAM, NGTS | time |
 | 11 | Unknown time scale or reference position | AAVSO, MMT-9, FRAM | time |
 | 12 | One heliocentric correction for the whole image | ASAS-3 | time |
@@ -198,6 +199,37 @@ not say what to do when one of them is not known. It does not contain the magnit
 - **We:** filter name `Clear` without an identifier; the colour as a PARAM `b_v_used`; explanations in words.
 - **Source:** plugin page `mmt9.md`, sections 4 and 5.
 - **Idea:** none yet. FRAM (band N) has the same situation with R.
+
+### 16. Negative fluxes; Pogson or asinh magnitudes (ATLAS, SDSS Stripe 82, Rubin)
+
+- **Archive:** forced and difference-image photometry gives fluxes that can be zero or negative.
+  - **ATLAS forced photometry** (difference images): a variable star "may be either brighter or fainter than the template
+    image used for subtraction" (ATLAS FAQ). For a negative flux ATLAS writes the magnitude of the absolute value with a
+    minus sign, for example -12.870 for -25834 µJy. That is neither a Pogson nor an asinh magnitude.
+  - **Rubin** publishes forced photometry as fluxes in nJy. Its tutorial does not recommend converting forced fluxes to
+    magnitudes, because they can be negative, and gives the Pogson conversion `m = -2.5 log(f) + 31.4` only "for
+    positive fluxes" (DP2 tutorial 201.06, ForcedSourceOnDiaObject).
+  - **SDSS** catalogue magnitudes "are not standard Pogson magnitudes, but asinh magnitudes" (Lupton, Gunn & Szalay
+    1999), designed "to behave reasonably at low signal-to-noise ratio and even at negative values of flux, where the
+    logarithm in the Pogson magnitude fails". The softening parameter `b` differs per band. SDSS imaged Stripe 82 many
+    times, so there are light curves in these magnitudes (Ivezić's Stripe 82 variable source catalog v1.1: 67,507
+    sources, a light curve file each).
+- **Problem:** the Note's group has `zeroPointFlux` and `magnitudeSystem` (section 3.1), but no zero-point type and no
+  softening parameter. An asinh magnitude is read as Pogson, which is wrong for faint points; without `b` it cannot be
+  turned back into flux at all. A publisher that turns a negative-flux series into magnitudes, or a client that does it
+  for display, has no way to say how.
+- **PhotDM 1.1 has it:** `ZeroPoint.type` with 0 Pogson (default), 1 Asinh, 2 LinearFlux (section 3.4.4), the class
+  `AsinhZeroPoint` with `softeningParameter` (section 3.6.1), and the asinh formula (section 2, Eq. 14).
+- **We:** ATLAS: we keep the flux and leave the magnitude empty where the flux is zero or negative. SDSS Stripe 82: not
+  yet a plugin. volightcurve has `AsinhZeroPoint` only as a stub.
+- **Source:** <https://www.sdss4.org/dr17/algorithms/magnitudes/> (section "SDSS Asinh Magnitudes");
+  <https://faculty.washington.edu/ivezic/sdss/catalogs/S82variables.html>;
+  <https://dp2.lsst.io/tutorials/notebook/201/notebook-201-06.html>;
+  <https://dp1.lsst.io/products/catalogs/dia_forced_source.html>; plugin page `atlas.md`;
+  <https://www.ivoa.net/documents/PHOTDM/20221101/REC-PhotDM-1.1-20221101.pdf>. Checked on 2026-12-19. The Stripe 82 page
+  says only "magnitude"; that its files are asinh is still to be confirmed (Ivezić et al. 2007, AJ 134, 973).
+- **Idea:** the Note could take over `zeroPointType` and `softeningParameter` from PhotDM 1.1, and say what a magnitude
+  column holds where the flux is zero or negative.
 
 ## C. Time
 
