@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Produced with astropy.io.votable version 6.1.7
+<!-- Produced with astropy.io.votable version 8.0.3
      http://www.astropy.org/ -->
 <VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
  <RESOURCE type="results">
@@ -51,7 +51,7 @@
      (https://www.sdss4.org/dr17/algorithms/fluxcal/).
     </DESCRIPTION>
    </PARAM>
-   <PARAM ID="photcal_flux_zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="1">
+   <PARAM ID="photcal_flux_zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.flux;arith.zp" unit="" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="1">
     <DESCRIPTION>
      m_R, the 'measurement of reference' of a linear-flux zero point
      (PhotDM 1.1 section 3.7, Eq. 30: f = f0 m / m_R): 1 maggy = f0.
@@ -105,14 +105,14 @@
      LMCC column 13
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_flux" ucd="phot.flux;em.opt">
+   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_flux" ucd="phot.flux;em.opt" unit="">
     <DESCRIPTION>
      PSF Flux 'normalised by the flux from a zero-th magnitude object'
-     (f/f0, maggies; no VOUnit exists), LMCC column 14. Can be
-     negative.
+     (f/f0, maggies; dimensionless: unit="", VOUnits 1.1 section 2.8),
+     LMCC column 14. Can be negative.
     </DESCRIPTION>
    </FIELD>
-   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_flux" ucd="stat.error;phot.flux">
+   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_flux" ucd="stat.error;phot.flux" unit="">
     <DESCRIPTION>
      LMCC column 15
     </DESCRIPTION>

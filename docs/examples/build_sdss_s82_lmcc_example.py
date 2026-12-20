@@ -9,7 +9,7 @@ Inputs (Bramich et al. 2008, http://das.sdss.org/value_added/stripe_82_variabili
 LMCC.RA_03_to_04.tar.bz2 and HLC.RA_03_to_04.fits.gz. Downloaded files are untrusted: keep them in
 their own directory and run this script with ``python -I`` from elsewhere.
 
-Usage:
+Usage (astropy 8.0.3 writes a dimensionless unit as unit=""; that is what the files carry):
     python -I build_sdss_s82_lmcc_example.py LMCC.tar.bz2 HLC.fits.gz MEMBER BAND_CODE OUT.xml
 
     BAND_CODE: 0 = u, 1 = g, 2 = r, 3 = i, 4 = z (LMCC column 5).
@@ -59,7 +59,7 @@ TYPE_DESC = ("PhotDM 1.1 section 3.4.4: 0 = Pogson, 1 = Asinh, 2 = LinearFlux. "
              "NOT in the LightCurveTimeSeries Note: proposed.")
 
 
-def photcal_group(gid, zp_type, ref_value, ref_unit, ref_desc, extra, refs):
+def photcal_group(gid, zp_type, ref_value, ref_unit, ref_ucd, ref_desc, extra, refs):
     """One PhotCal GROUP; PARAM IDs carry the group id, PARAM names are the Note's."""
     g = Group(vot, ID=gid, name="photcal")
     g.entries.extend([
@@ -68,7 +68,7 @@ def photcal_group(gid, zp_type, ref_value, ref_unit, ref_desc, extra, refs):
         P(ID=f"{gid}_zeroPointFlux", name="zeroPointFlux", datatype="double", unit="Jy", ucd="phot.flux;arith.zp",
           utype="photDM:PhotCal.zeroPoint.flux.value", value=3631.0, description=F0_DESC),
         P(ID=f"{gid}_zeroPointReferenceMagnitude", name="zeroPointReferenceMagnitude", datatype="double",
-          unit=ref_unit, ucd="phot.mag;arith.zp", utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value",
+          unit=ref_unit, ucd=ref_ucd, utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value",
           value=ref_value, description=ref_desc),
         P(ID=f"{gid}_magnitudeSystem", name="magnitudeSystem", datatype="char", arraysize="*", ucd="meta.code",
           utype="photDM:PhotCal.magnitudeSystem.type", value="AB", description=SYS_DESC),
@@ -83,7 +83,7 @@ def photcal_group(gid, zp_type, ref_value, ref_unit, ref_desc, extra, refs):
 
 # Asinh magnitudes (luptitudes): PhotDM 1.1 section 3.6.
 photcal_group(
-    "photcal_lup", 1, 0.0, "mag", "m_R, PhotDM 1.1 section 3.6.3.",
+    "photcal_lup", 1, 0.0, "mag", "phot.mag;arith.zp", "m_R, PhotDM 1.1 section 3.6.3.",
     [P(ID="photcal_lup_softeningParameter", name="softeningParameter", datatype="double", ucd="phot.calib",
        utype="photDM:AsinhZeroPoint.softeningParameter", value=B,
        description="b in units of f0 (maggies), SDSS 'Asinh Softening Parameters' table, "
@@ -93,7 +93,7 @@ photcal_group(
 
 # Maggies (f/f0): PhotDM 1.1 section 3.7, linear flux, f = f0 * m / m_R.
 photcal_group(
-    "photcal_flux", 2, 1.0, None,
+    "photcal_flux", 2, 1.0, "", "phot.flux;arith.zp",
     "m_R, the 'measurement of reference' of a linear-flux zero point (PhotDM 1.1 section 3.7, Eq. 30: "
     "f = f0 m / m_R): 1 maggy = f0. For nanomaggies m_R would be 1e9.",
     [], ("psf_flux", "psf_flux_error"))
@@ -116,9 +116,9 @@ def fld(**kw):
 fld(ID="obs_time", name="obs_time", datatype="double", unit="d", ucd="time.epoch", ref="ts", description="HJD - 2400000.5 (LMCC column 11)")
 fld(ID="psf_lup", name="psf_lup", datatype="double", unit="mag", ucd="phot.mag;em.opt", ref="photcal_lup", description="PSF Luptitude (asinh magnitude), LMCC column 12")
 fld(ID="psf_lup_error", name="psf_lup_error", datatype="double", unit="mag", ucd="stat.error;phot.mag", ref="photcal_lup", description="LMCC column 13")
-fld(ID="psf_flux", name="psf_flux", datatype="double", ucd="phot.flux;em.opt", ref="photcal_flux",
-    description="PSF Flux 'normalised by the flux from a zero-th magnitude object' (f/f0, maggies; no VOUnit exists), LMCC column 14. Can be negative.")
-fld(ID="psf_flux_error", name="psf_flux_error", datatype="double", ucd="stat.error;phot.flux", ref="photcal_flux", description="LMCC column 15")
+fld(ID="psf_flux", name="psf_flux", datatype="double", unit="", ucd="phot.flux;em.opt", ref="photcal_flux",
+    description="PSF Flux 'normalised by the flux from a zero-th magnitude object' (f/f0, maggies; dimensionless: unit=\"\", VOUnits 1.1 section 2.8), LMCC column 14. Can be negative.")
+fld(ID="psf_flux_error", name="psf_flux_error", datatype="double", unit="", ucd="stat.error;phot.flux", ref="photcal_flux", description="LMCC column 15")
 fld(ID="phot_calib_tag", name="phot_calib_tag", datatype="short", ucd="meta.code.qual", description="1 = Calibrated, 0 = Uncalibrated (LMCC column 23)")
 fld(ID="flux_offset", name="flux_offset", datatype="double", ucd="arith.factor;phot.calib",
     description="'Photometric Zero Point': fractional flux offset already applied to the flux values (LMCC column 24); not a PhotDM zero point")

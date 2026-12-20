@@ -261,14 +261,17 @@ not say what to do when one of them is not known. It does not contain the magnit
     ```
 
   - **Maggies**, flux relative to f0 (PhotDM 1.1 section 3.7, linear flux, Eq. 30: f = f0 m / m_R). The reference
-    value `m_R` is 1 for maggies and would be 1e9 for nanomaggies. The flux column has no unit: f/f0 has none, and a
-    quoted `'maggy'` would be a unit no software can convert.
+    value `m_R` is 1 for maggies and would be 1e9 for nanomaggies. The flux column and the reference value are
+    dimensionless, written `unit=""`. This follows VOUnits 1.1 section 2.8 (providers "should indicate this with an
+    empty string") and astropy 8.0.3, which reads `""` and `"1"` as dimensionless, writes `""`, and reads a missing
+    unit as none declared. VOUnits section 2.2 says the opposite ("the empty string is not a valid units string").
+    A quoted `'maggy'` would be a unit no software can convert.
 
     ```xml
     <GROUP ID="photcal_flux" name="photcal">
       <PARAM name="filterIdentifier" datatype="char" arraysize="*" utype="photDM:PhotometryFilter.identifier" value="SLOAN/SDSS.u"/>
       <PARAM name="zeroPointFlux" datatype="double" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631"/>
-      <PARAM name="zeroPointReferenceMagnitude" datatype="double" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="1"/>
+      <PARAM name="zeroPointReferenceMagnitude" datatype="double" unit="" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="1"/>
       <PARAM name="magnitudeSystem" datatype="char" arraysize="*" utype="photDM:PhotCal.magnitudeSystem.type" value="AB"/>
       <PARAM name="zeroPointType" datatype="int" ucd="meta.code" utype="photDM:PhotCal.zeroPoint.type" value="2"/>
       <FIELDref ref="psf_flux"/>
