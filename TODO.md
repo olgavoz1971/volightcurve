@@ -49,6 +49,27 @@ Decided (2026-12-21):
   reads as today: pairing by the photcal group (`column_links`), errors listed
   in `PHOTCAL` groups included.
 
+Model, decided (2026-12-21):
+
+- `Measurement`: its members with their role UCDs, given by the plugin, e.g.
+  `{"g_flux": "phot.flux", "g_flux_error": "stat.error;phot.flux",
+  "g_obs_time": "time.epoch", "rejected_by_photometry": "meta.code.qual"}`.
+  Flags are members. The role UCD goes on the `FIELDref`; the `FIELD` keeps
+  its own UCD. The writer checks the role UCDs against the role table
+  (proposal 3.2) and fails. The reader takes the role from the `FIELDref`
+  UCD; without one, from the `FIELD` UCD, and reports it (proposal 3.5).
+  `VOLightCurve.measurements` holds them.
+- `VOLightCurve.photdms` (column -> one `PhotDM`) is replaced by
+  `calibrations` (column -> list of `PhotDM`), renamed on purpose so that old
+  code breaks visibly.
+- For clients: `calibrations_of(column)` lists all calibrations (type, group
+  ID, description, values); `flags_of(column)` lists the flag columns, and the
+  client decides what a flag means; `ways_to_jy(column)` lists the ways to a
+  flux in Jy (column already in Jy; `LinearFlux`; `Pogson` to the magnitude of
+  the same measurement, then its Jy calibration).
+- `to_jy(column, way=None)`: without `way`, it uses the only way and reports
+  which; with several ways it fails and lists them.
+
 Where the changes go:
 
 | Layer | Change |
