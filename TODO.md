@@ -2,6 +2,97 @@
 
 Open tickets for volightcurve. Newest first.
 
+## Proposed annotation in our issued light curves (opened 2026-12-21)
+
+**Goal.** Issue our light curves with the annotation of the proposal
+`lightcurve-annotation/proposal/light-curve-annotation.md` (commit `7e0cf65`,
+sections 3.2, 3.3 and 3.5), and read it back. The proposal is not an IVOA
+standard: every rule taken from it goes into `docs/conventions.md` marked as
+"our proposal", with the proposal section.
+
+**Out of scope.** The time stamp position (`TIMEPIXR`, exposure time; proposal
+section 3.4).
+
+**Way of working.** Part 1 first, step by step, each step discussed before it
+is implemented. Part 2 is discussed after part 1.
+
+### Part 1. Rules and architecture
+
+What changes in the file:
+
+| # | Rule | Proposal | Today |
+|---|---|---|---|
+| 1 | `GROUP name="measure"`: one measurement; `FIELDref`s with a role UCD (value, errors, SNR, time, quality flag) | 3.2 | no such group; pairing by the photcal group (our convention, `conventions.md` section 3) |
+| 2 | A value column may be in several `PHOTCAL` groups, each listing it by `FIELDref` | 3.3, "Two calibrations for one flux" | one column, one group (`_photcal_group_specs`); the reader reports `several_groups` as a conflict |
+| 3 | `zeroPointFlux` UCD describes the flux: `phot.flux.density` (Jy), `phot.flux` (unit of the column) | 3.3 | `phot.flux;arith.zp` |
+| 4 | `zeroPointType` as a word (`Pogson`, `Asinh`, `LinearFlux`); reader also accepts 0, 1, 2 | 3.3 | not written (ticket "Read and write the zero-point type", postponed; known issue 6) |
+| 5 | `referenceMagnitude` (name), `phot.mag`, `unit="mag"`; for `LinearFlux` the UCD and unit of the column | 3.3 | name `zeroPointReferenceMagnitude` |
+| 6 | `softeningParameter`, `phot.calib`, `unit=""`, required for `Asinh` | 3.3 | not written |
+| 7 | Absent `zeroPointType` / `referenceMagnitude`: the PhotDM default is implied | 3.3 | ticket "How to avoid the silent fallback to Pogson" (postponed) |
+| 8 | Group name as in the Note | 3.1 | we write `photcal`; readers compare names without case |
+
+To decide: errors and SNR inside `PHOTCAL` groups (today listed there; in the
+proposal they belong to `measure`); `utype="adhoc:location"` on `FIELDref`s;
+`FIELD/@ref` when a column has several `PHOTCAL` groups.
+
+Where the changes go:
+
+| Layer | Change |
+|---|---|
+| `model.py`, `lightcurve.py` | a column has a list of `PhotDM`; new object for one measurement (values, errors, SNR, times, flags) |
+| `votable_writer.py` | writes `measure` groups and the new `PHOTCAL` PARAMs; checks the constraints of section 3.2 and fails, no silent repair |
+| `votable_reader.py`, `column_links.py` | reads `measure` groups first; falls back to the Note (section 3.5, step 3) and to our present convention; several `PHOTCAL` groups per column are no conflict |
+| lc_discovery plugins | each plugin declares its measurements (part 2); the plugin knows the archive, volightcurve only checks |
+| skvo_veb_2 | nothing at first; `lc_bridge.py` pairing moves to `column_links` (ticket below) |
+
+To decide: a plugin that declares no measurement gets no `measure` group (the
+reader falls back to the Note), or one built from our present convention
+(same photcal group, same measurement).
+
+Files already issued and files of other providers (ESA DR4, GAVO, ARI) must
+still be read as today: the existing tests on them are the compatibility check.
+
+**Rollback.**
+
+- Before the work: tag the present heads, `before-proposed-annotation`, in
+  volightcurve (`main`) and lc_discovery (`master`).
+- Work on a branch `proposed-annotation` in both repositories; `main` and
+  `master` stay as they are until we decide to merge.
+- Rollback before the merge: check out `main` / `master`. After the merge:
+  revert the merge commit, or go back to the tag.
+- The skvo_veb_2 venv has both packages installed editable from these working
+  trees, so the application uses whichever branch is checked out; no `pip` is
+  needed to switch.
+- lc_discovery installs volightcurve from its git URL (`main`). Elsewhere the
+  lc_discovery branch works only after volightcurve is merged, so volightcurve
+  is merged first.
+- Not chosen: a writer switch "Note / proposal" on `main`; it keeps two code
+  paths for good.
+
+### Part 2. Re-annotation of the plugins (to discuss after part 1)
+
+- Each plugin declares its measurements. A flux in instrumental units gets a
+  `Pogson` group and, when the archive gives a flux in Jy, a `LinearFlux` group.
+- **Gaia DR4** (lc_discovery `providers/gaia_dr4_esac/config.py`, lines 99-130):
+  the two published G zero points become two `PHOTCAL` groups of `g_flux`, each
+  correct for what it describes, plus the linear one:
+
+  | Group | `zeroPointType` | Values | Source |
+  |---|---|---|---|
+  | processing, passbands v3.4 (the archive `g_mag` uses it) | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6237 | arXiv:2612.03531 Sect. 2.1 |
+  | official, passbands v3.5 | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6273 | arXiv:2612.05482 Sect. 2 |
+  | flux in Jy | `LinearFlux` | 3328.164 Jy (ESA's zeroPointFlux for G), mR = 10^(0.4 · zero point) | ESA EPOCH_PHOTOMETRY file |
+
+  BP and RP the same (BP 25.3313 / 25.3373; RP 24.7747 both).
+  Today the plugin writes one group with the official 25.6273 and checks the
+  archive magnitudes against 25.6237.
+
+  Open: (a) both groups are `Pogson`, so the proposal's choice by
+  `zeroPointType` does not tell them apart; what does a reader use?
+  (b) ESA does not say whether 3328.164 Jy goes with v3.4 or v3.5, so which zero
+  point gives mR? (c) how does a reader learn that `g_mag` was made with the
+  v3.4 group?
+
 ## One place for the pairing of columns (opened 2026-12-16)
 
 **Problem.** A light curve can have several value columns (fluxes, magnitudes),
