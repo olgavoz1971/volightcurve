@@ -35,14 +35,15 @@ Decided (2026-12-21):
 
 - Only values are members of a `PHOTCAL` group; errors, SNR, times and flags
   only of the `measure` group (`docs/proposal_corrections.md`, entry 1).
-- Links: a `PHOTCAL` group lists its values by `FIELDref`; `FIELD/@ref` is
-  written too when a column has exactly one `PHOTCAL` group (for readers of
-  the Note). The reader understands both ways, and adds them up.
+- Links: a `PHOTCAL` group lists its values by `FIELDref`; no `FIELD/@ref`
+  to a `PHOTCAL` group is written (changed on 2026-12-21, step 2). The reader
+  understands both ways, and adds them up.
 - Every issued file has the new style. Each plugin declares its
   measurements: the plugin knows its archive and makes these decisions.
   volightcurve builds no `measure` group by itself (no default decisions) and
   fails when a plugin declares none. The old style is only read, never
-  written.
+  written. (Light curves that are read get their measurements from the
+  reading: see "Writer, decided", A and H.)
 - `utype="adhoc:location"` on `FIELDref`s: kept. Question for GAVO: what it
   means and whether it should stay.
 - The reader tries the new style first (`measure` groups). Without them it
@@ -69,6 +70,48 @@ Model, decided (2026-12-21):
   the same measurement, then its Jy calibration).
 - `to_jy(column, way=None)`: without `way`, it uses the only way and reports
   which; with several ways it fails and lists them.
+
+Writer (step 2), decided (2026-12-21):
+
+- A. A VOTable without `measure` groups: the reader turns today's pairing
+  (`column_links`) into measurements and reports that it did so. So a file
+  that is read can be written again.
+- B. A missing `referenceMagnitude` is 0 and a missing `zeroPointType` is
+  `Pogson`: the PhotDM 1.1 defaults (Appendix C), as the proposal says
+  (3.3). Not an invention. `PhotCal` changes too: a missing `zp_mag` no longer
+  stops a conversion. Settles the tickets "How to avoid the silent fallback to
+  Pogson" and "Read and write the zero-point type". The writer writes both
+  PARAMs always, also when they hold the default.
+- C. `PHOTCAL` group ID: from `PhotCal.identifier`, given by the plugin;
+  required when a column has more than one calibration (a client names the
+  group to choose). Otherwise generated as today.
+- D. No photometry without a passband: the writer fails when a value has no
+  `PHOTCAL` group with a filter identifier or a filter name. A filter name is
+  enough. So a `.dat` file without a filter keyword is read but cannot be
+  written as a VOTable.
+- E. `PHOTCAL`: `name="PHOTCAL"` (Note); members are values only, by
+  `FIELDref` with `utype="adhoc:location"`; no `FIELD/@ref` to the group.
+- F. PARAMs:
+  - `zeroPointFlux`: UCD `phot.flux.density;arith.zp` when its unit is a flux
+    density, else `phot.flux;arith.zp` (e-/s, maggies);
+  - `zeroPointType`: a word, always written;
+  - the PARAM `zeroPointReferenceMagnitude` is renamed `referenceMagnitude`
+    (proposal 3.3 table); the utype stays; for `LinearFlux` the UCD and unit
+    of the column;
+  - `softeningParameter`: `unit=""`; the writer fails without it for `Asinh`.
+- G. `measure` group: `name="measure"`, ID `measure_<first value>`, the
+  description when given; one `FIELDref` per member with the role UCD, no
+  utype. The writer fails when a member is not a column of the table or
+  `Measurement.problems()` is not empty.
+- H. The deprecated flat arguments of the writer (`zero_point_flux=`, ...) are
+  removed. They come from the non-VOTable reading (`io.py`, from `.dat`/ECSV
+  keywords), which guesses anyway. That reading (`interpretation.py`) builds
+  one shared `PhotDM` for all photometry columns of the file (today one per
+  column, line 670), and the measurements from the pairs it already guesses
+  (`io_contract.md`, sections 4b and 5), marked as guesses.
+
+Progress: step 1a (`Measurement`, commit `8482816`) and step 1b
+(`photdms` -> `calibrations`, `abd6619`) done.
 
 Where the changes go:
 
@@ -110,6 +153,11 @@ neither break nor extend what the reader does with them now.
   `master` stay as they are until we decide to merge.
 - Rollback before the merge: check out `main` / `master`. After the merge:
   revert the merge commit, or go back to the tag.
+- Branch work in volightcurve is done in a second working folder (git
+  worktree), `/home/voz/projects/UPJS/volightcurve-proposed`, so that
+  `volightcurve/` stays on `main` for the application. Tests there run with
+  `PYTHONPATH=/home/voz/projects/UPJS/volightcurve-proposed/src`. Removed
+  with `git worktree remove` at the end.
 - The skvo_veb_2 venv has both packages installed editable from these working
   trees, so the application uses whichever branch is checked out; no `pip` is
   needed to switch.
