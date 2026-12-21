@@ -127,7 +127,7 @@ def _read(raw: bytes) -> VOLightCurve:
 
 
 def _filter_of(volc: VOLightCurve, column: str) -> str:
-    return volc.photdms[column].photcal.photometry_filter.filter_id
+    return volc.calibration_of(column).photcal.photometry_filter.filter_id
 
 
 def test_gaia_photcal_groups_link_every_listed_column():
@@ -138,8 +138,8 @@ def test_gaia_photcal_groups_link_every_listed_column():
         for suffix in ("obs_time", "flux", "flux_error", "flux_over_error", "mag"):
             column = f"{prefix}_{suffix}"
             assert _filter_of(volc, column) == f"GAIA/GAIA4.{band}", column
-        assert float(volc.photdms[f"{prefix}_mag"].photcal.zp_flux.value) == float(zp)
-    assert len(volc.photdms) == 15
+        assert float(volc.calibration_of(f"{prefix}_mag").photcal.zp_flux.value) == float(zp)
+    assert len(volc.calibrations) == 15
 
 
 def test_gaia_file_is_checked_as_declared():
@@ -161,7 +161,7 @@ def test_group_name_is_recognised_in_any_case():
 
 def test_other_group_names_are_not_photcal():
     volc = _read(_votable([("cal", "photometry", "F/A.x", ["m"])], [("m", "m", "cal")]))
-    assert volc.photdms == {}
+    assert volc.calibrations == {}
 
 
 def test_column_side_ref_links_an_unlisted_column():
@@ -186,7 +186,7 @@ def test_two_groups_listing_one_column_link_none_and_are_reported():
         [("m", "m", None), ("n", "n", None)],
     )
     volc = _read(raw)
-    assert "m" not in volc.photdms
+    assert "m" not in volc.calibrations
     assert _filter_of(volc, "n") == "F/A.x"
     problems = volc.calibration_problems()
     assert list(problems) == ["m"]
@@ -217,7 +217,7 @@ def test_the_link_is_stored_under_the_column_of_the_table(field_id, name, by_fie
     group = ("cal", "photcal", "F/A.x", [field_id] if by_fieldref else [])
     volc = _read(_votable([group], [(field_id, name, None if by_fieldref else "cal")]))
     assert field_id in volc.table.colnames
-    assert list(volc.photdms) == [field_id]
+    assert list(volc.calibrations) == [field_id]
     assert _filter_of(volc, field_id) == "F/A.x"
 
 
@@ -238,7 +238,7 @@ def test_columns_of_another_table_get_no_link():
     second = table.replace("mag_a", "mag_b").replace('ID="time"', 'ID="time_b"').replace('ID="obs_time"', 'ID="obs_time_b"')
     raw = text.replace(table, table + second).encode()
     volc = VOLightCurve(io.BytesIO(raw), strict=True, table_id=1)
-    assert list(volc.photdms) == ["mag_b"] and _filter_of(volc, "mag_b") == "F/B.x"
+    assert list(volc.calibrations) == ["mag_b"] and _filter_of(volc, "mag_b") == "F/B.x"
     assert volc.photdm_link_conflicts == []
 
 

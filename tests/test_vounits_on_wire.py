@@ -35,7 +35,7 @@ def test_units_are_written_as_vounits_and_verbatim_text_is_kept(caplog):
     )
     buffer = io.BytesIO()
     write_vo_lightcurve(buffer, t, "x", timeorigin=0.0, timescale="TDB",
-                        refposition="BARYCENTER", photdms={"f": photdm})
+                        refposition="BARYCENTER", calibrations={"f": [photdm]})
     units = _units(buffer.getvalue())
     assert units["f"] == "count/s"
     assert units["zeroPointFlux"] == "count/s"

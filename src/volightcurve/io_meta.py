@@ -354,8 +354,9 @@ def calibration_dict_from_volc(volc) -> dict[str, Any]:
     if table_meta.get("epoch") is not None:
         calibration[KEY_EPOCH] = float(table_meta["epoch"])
 
-    photdms = getattr(volc, "photdms", None) or {}
-    photdm = next(iter(photdms.values()), None)
+    calibrations = getattr(volc, "calibrations", None) or {}
+    first_column = next(iter(calibrations), None)
+    photdm = volc.calibration_of(first_column) if first_column is not None else None
     if photdm is None:
         if table_meta.get("filter"):
             calibration[KEY_FILTER] = str(table_meta["filter"])

@@ -561,10 +561,10 @@ def _votable_kwargs_from_volc(
     }
     if timeorigin is not None:
         kwargs["timeorigin"] = float(timeorigin)
-    if volc.photdms:
-        kwargs["photdms"] = volc.photdms
+    if volc.calibrations:
+        kwargs["calibrations"] = volc.calibrations
     filt = calibration.get("FILTER")
-    if filt and not volc.photdms:
+    if filt and not volc.calibrations:
         kwargs["filter_identifier"] = str(filt)
 
     if envelope.get("refposition"):
@@ -598,7 +598,7 @@ def _votable_kwargs_from_volc(
             kwargs[key] = str(meta[key])
     if meta.get("epoch_converted") is False:
         kwargs["epoch_converted"] = False
-    if not volc.photdms:
+    if not volc.calibrations:
         if calibration.get("FILTER_NAME"):
             kwargs["filter_name"] = str(calibration["FILTER_NAME"])
         if "ZP_FLUX" in calibration:
@@ -683,7 +683,7 @@ def write_lightcurve(
         )
         kwargs.update({k: v for k, v in votable_kwargs.items() if v is not None})
         if kwargs.keys() & _DEPRECATED_FLAT_PHOTCAL_KWARGS:
-            kwargs.pop("photdms", None)
+            kwargs.pop("calibrations", None)
         kwargs.setdefault("binary", _votable_binary_flag(format, binary=binary))
         buf = io.BytesIO()
         write_vo_lightcurve(

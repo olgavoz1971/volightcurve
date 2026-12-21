@@ -46,12 +46,12 @@ def test_reference_magnitude_is_written_with_the_photdm_11_name_and_read_back():
     table["mag"].info.meta = {"ucd": "phot.mag"}
     photdm = PhotDM(photcal=PhotCal(zp_flux=3631.0, zp_flux_unit="Jy", zp_mag=0.0, mag_sys="AB"))
     buffer = io.BytesIO()
-    write_vo_lightcurve(buffer, table, "t", timescale="TDB", timeorigin=0.0, photdms={"mag": photdm})
+    write_vo_lightcurve(buffer, table, "t", timescale="TDB", timeorigin=0.0, calibrations={"mag": [photdm]})
     text = buffer.getvalue().decode()
     assert "photDM:PhotCal.zeroPoint.referenceMagnitude.value" in text
     assert "referenceMagnitudeValue" not in text
     back = VOLightCurve(io.BytesIO(buffer.getvalue()))
-    assert back.photdms["mag"].photcal.zp_mag.value == 0.0
+    assert back.calibration_of("mag").photcal.zp_mag.value == 0.0
 
 
 def _table_with_filter_comment(text: str) -> Table:
@@ -75,7 +75,7 @@ def _table_with_filter_comment(text: str) -> Table:
 def test_interpretation_takes_a_service_code_as_identifier():
     """A value with a slash (Facility/Subcategory.Band) is read as the filter identifier."""
     volc = VOLightCurve.from_table(_table_with_filter_comment("TESS/TESS.Red"))
-    flt = volc.photdms["mag"].filter
+    flt = volc.calibration_of("mag").filter
     assert flt.filter_id == "TESS/TESS.Red"
     assert flt.name is None
 
@@ -83,7 +83,7 @@ def test_interpretation_takes_a_service_code_as_identifier():
 def test_interpretation_takes_a_bare_band_label_as_name_only():
     """A bare label such as V is a name; the identifier stays empty."""
     volc = VOLightCurve.from_table(_table_with_filter_comment("V"))
-    flt = volc.photdms["mag"].filter
+    flt = volc.calibration_of("mag").filter
     assert flt.name == "V"
     assert not flt.filter_id
     assert "filter name V" in volc.table.meta["description"]

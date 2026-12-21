@@ -53,7 +53,7 @@ def _write(photdms: dict) -> bytes:
         timescale="TCB",
         timeorigin=2455197.5,
         binary=False,
-        photdms=photdms,
+        calibrations={name: [photdm] for name, photdm in photdms.items()},
     )
     return buf.getvalue()
 
@@ -87,8 +87,8 @@ def test_description_round_trip():
         }
     )
     volc = VOLightCurve(io.BytesIO(payload), strict=True)
-    assert " ".join(volc.photdms["flux"].photcal.description.split()) == FLUX_TEXT
-    assert " ".join(volc.photdms["mag"].photcal.description.split()) == MAG_TEXT
+    assert " ".join(volc.calibration_of("flux").photcal.description.split()) == FLUX_TEXT
+    assert " ".join(volc.calibration_of("mag").photcal.description.split()) == MAG_TEXT
 
 
 def test_no_description_writes_no_description_element():
@@ -96,7 +96,7 @@ def test_no_description_writes_no_description_element():
     payload = _write({"flux": _photdm(1.0, "electron / s", 25.6273)})
     assert "<DESCRIPTION>" not in _group_xml(payload.decode("utf-8"), "photcal_flux")
     volc = VOLightCurve(io.BytesIO(payload), strict=True)
-    assert volc.photdms["flux"].photcal.description is None
+    assert volc.calibration_of("flux").photcal.description is None
 
 
 def test_description_does_not_affect_conversion():

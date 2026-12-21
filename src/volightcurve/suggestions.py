@@ -87,7 +87,7 @@ def suggestions_for_missing(volc) -> dict:
         result["time_system"] = time_missing
     calibration: dict = {}
     for column in volc.get_flux_colnames() + volc.get_mag_colnames():
-        photdm = volc.photdms.get(column)
+        photdm = volc.calibration_of(column)
         photcal = photdm.photcal if photdm is not None else None
         current = {
             "magnitude_system": None if photcal is None else photcal.mag_sys,
@@ -169,7 +169,7 @@ def suggested_error_pairs(volc) -> dict[str, dict]:
             group = columns_in_group(volc, value)
             # The errors the column can have: those of its group, else those in no group.
             candidates = [name for name in errors if name in group] or [
-                name for name in errors if volc.photdms.get(name) is None
+                name for name in errors if not volc.calibrations.get(name)
             ]
             stem = " ".join(_words(value))
             fits[value] = [name for name in candidates if stem in _names_without_error_word(name)]

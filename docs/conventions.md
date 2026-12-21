@@ -59,7 +59,7 @@ followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
 | 2.3 | A column that no GROUP lists is linked through its `FIELD/@ref` (Gaia DR3 ARI) | **IVOA** (the Note) |
 | 2.4 | A column listed by two or more photcal groups is linked to none | **Ours** |
 | 2.5 | A column listed by one GROUP whose `FIELD/@ref` names another photcal group keeps the GROUP that lists it | **Ours** |
-| 2.6 | A signal-to-noise ratio is written in the photcal group of its flux when the caller links it (`photdms`). Like an error, it has no calibration of its own; the group says which flux it belongs to. A column that is not linked is written without a group | **Ours**; Gaia DR4 does this (`g_flux_over_error` is in the group of `g_flux`) |
+| 2.6 | A signal-to-noise ratio is written in the photcal group of its flux when the caller links it (`calibrations`). Like an error, it has no calibration of its own; the group says which flux it belongs to. A column that is not linked is written without a group | **Ours**; Gaia DR4 does this (`g_flux_over_error` is in the group of `g_flux`) |
 
 Cases 2.4 and 2.5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
 by `VOLightCurve.calibration_problems()`; nothing else changes. When both links name
@@ -71,7 +71,7 @@ magnitude column"), and a signal-to-noise ratio only when it has a unit.
 
 Code: `votable_reader._extract_photdm_links`. Tests: `tests/test_photcal_group_links.py`.
 In the light curve, two columns are in the same photcal group when they have the
-same `PhotDM` object in `VOLightCurve.photdms`. Two equal objects are two groups.
+same `PhotDM` object in `VOLightCurve.calibrations`. Two equal objects are two groups.
 
 ## 3. Which error and which time belong to a value
 

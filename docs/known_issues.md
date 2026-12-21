@@ -335,6 +335,6 @@ support it (in strict mode raise).
 ```python
 from volightcurve import VOLightCurve
 lc = VOLightCurve("docs/examples/sdss_s82_lmcc_example_u.xml", strict=True)
-print(lc.photdms["psf_lup"])
-print(lc.photdms["psf_flux"])
+print(lc.calibrations["psf_lup"])
+print(lc.calibrations["psf_flux"])
 ```

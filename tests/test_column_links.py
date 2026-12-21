@@ -26,10 +26,10 @@ def _volc(columns: dict[str, str], groups: list[list[str]] = ()) -> VOLightCurve
         [Column(np.ones(3), name=name, meta={"ucd": _UCDS[kind]}) for name, kind in columns.items()]
     )
     volc = VOLightCurve.from_table(table)
-    volc.photdms = {}  # only the groups of the test
+    volc.calibrations = {}  # only the groups of the test
     for names in groups:
         photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
-        volc.photdms.update({name: photdm for name in names})
+        volc.calibrations.update({name: [photdm] for name in names})
     return volc
 
 
@@ -139,11 +139,11 @@ def test_pairs_are_suggested_from_names_for_an_ambiguous_group():
     """The genuine Gaia DR4 CCD layout: SM and AF columns in one group."""
     kinds = {f"{p}_{k}": k for p in ("sm", "af") for k in ("time", "flux", "flux_error", "mag")}
     volc = _volc(kinds, [list(kinds)])
-    before = dict(volc.photdms)
+    before = dict(volc.calibrations)
     assert _pairs(volc) == {"sm_flux": "sm_flux_error", "af_flux": "af_flux_error"}
     found = suggested_error_pairs(volc)["af_flux"]
     assert "2 flux columns" in found["problem"] and "'af_flux_error'" in found["reason"]
-    assert volc.photdms == before and volc.error_link("af_flux").how == "ambiguous"
+    assert volc.calibrations == before and volc.error_link("af_flux").how == "ambiguous"
 
 
 @pytest.mark.parametrize(
@@ -234,7 +234,7 @@ def test_groups_of_columns_with_upper_case_names_are_found():
     volc = _volc({"T": "time", "G_FLUX": "flux", "G_ERR": "flux_error", "B_FLUX": "flux", "B_ERR": "flux_error"})
     for group in (("T", "G_FLUX", "G_ERR"), ("B_FLUX", "B_ERR")):
         photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
-        volc.photdms.update({name: photdm for name in group})
+        volc.calibrations.update({name: [photdm] for name in group})
     assert volc.error_link("G_FLUX").column == "G_ERR"
     assert volc.error_link("B_FLUX").column == "B_ERR"
     assert volc.columns_in_group("G_FLUX") == ["T", "G_FLUX", "G_ERR"]

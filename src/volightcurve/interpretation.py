@@ -530,7 +530,7 @@ def interpret(volc: "VOLightCurve", *, source: str) -> None:
 def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     """Apply column promotion and comment/flat-meta calibration for non-VOTable tables.
 
-    Mutates ``volc.table``, ``volc.timesys``, and ``volc.photdms`` in place.
+    Mutates ``volc.table``, ``volc.timesys``, and ``volc.calibrations`` in place.
     Uses the shared Ticket 8 vocabulary (``JD0``, ``ZP_*``, ``FILTER``, …) from
     ``#`` comments and flat ECSV ``meta`` keys. A declared ``MAG0`` or
     ``ZP_MAG`` is stored as the magnitude zero point. A missing ``ZP_FLUX``
@@ -645,7 +645,7 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     spectral_unit = calibration.get(KEY_EFFECTIVE_WAVELENGTH_UNIT)
 
     for colname in volc.get_flux_colnames() + volc.get_mag_colnames():
-        photdm = volc.photdms.get(colname, None)
+        photdm = volc.calibration_of(colname)
         heur_filter_name = heur_filter_label
         if KEY_FILTER_NAME in calibration:
             heur_filter_name = str(calibration[KEY_FILTER_NAME])
@@ -667,7 +667,7 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
             )
 
         if photdm is None:
-            volc.photdms[colname] = PhotDM(photcal=photcal, photometry_filter=new_filter)
+            volc.calibrations[colname] = [PhotDM(photcal=photcal, photometry_filter=new_filter)]
         else:
             if heur_filter_id and not photdm.filter_id:
                 photdm.filter_id = heur_filter_id

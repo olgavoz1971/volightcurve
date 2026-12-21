@@ -33,7 +33,9 @@ def _apply_gavo_votable_metadata(volc_instance, gavo_tree, selected_table=None) 
     volc_instance.param_timesys_ref = ts_meta.param_refs
     volc_instance.timesys = ts_meta.default_timesys
     volc_instance.coosys = extract_coosys(gavo_tree)
-    volc_instance.photdms, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree, column_of)
+    links, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree, column_of)
+    # Old-style reading: one calibration per column (several groups are a conflict).
+    volc_instance.calibrations = {column: [photdm] for column, photdm in links.items()}
 
 
 def _declared_column_name(field_id, field_name) -> str:

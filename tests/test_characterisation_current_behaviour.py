@@ -174,8 +174,8 @@ def test_keep_one_calibration_group_per_declared_column_is_read():
         rows="<TR><TD>1.0</TD><TD>10.0</TD><TD>11.0</TD></TR>",
     )
     volc = VOLightCurve(io.BytesIO(payload))
-    assert volc.photdms["sap_flux"].photcal.zp_flux.value == pytest.approx(1.0)
-    assert volc.photdms["pdcsap_flux"].photcal.zp_flux.value == pytest.approx(2.0)
+    assert volc.calibration_of("sap_flux").photcal.zp_flux.value == pytest.approx(1.0)
+    assert volc.calibration_of("pdcsap_flux").photcal.zp_flux.value == pytest.approx(2.0)
 
 
 def test_keep_declared_timesys_attributes_are_read_as_declared():
@@ -206,7 +206,7 @@ def test_keep_zero_point_comment_builds_calibration_with_declared_values():
     table["jd"] = np.array([2459000.0])
     table["mag"] = np.array([12.0])
     table.meta["comments"] = ["ZP_FLUX=2.5"]
-    photcal = VOLightCurve.from_table(table).photdms["mag"].photcal
+    photcal = VOLightCurve.from_table(table).calibration_of("mag").photcal
     assert photcal.zp_flux.value == pytest.approx(2.5)
     assert photcal.zp_mag is None
 
@@ -310,7 +310,7 @@ def test_absent_5_zero_point_comment_without_system_has_no_system():
     table["jd"] = np.array([2459000.0])
     table["mag"] = np.array([12.0])
     table.meta["comments"] = ["ZP_FLUX=2.5"]
-    photcal = VOLightCurve.from_table(table).photdms["mag"].photcal
+    photcal = VOLightCurve.from_table(table).calibration_of("mag").photcal
     assert photcal.mag_sys is None
 
 
@@ -381,7 +381,7 @@ def test_written_6_absent_calibration_still_gives_an_empty_photcal_group():
 def test_written_6_absent_calibration_round_trip_stays_absent():
     """Step 2: nothing declared on write is ``None`` on read."""
     volc = VOLightCurve(io.BytesIO(_write_bytes(_mag_table())))
-    photdm = volc.photdms["phot"]
+    photdm = volc.calibration_of("phot")
     assert photdm.photcal.mag_sys is None
     assert photdm.photcal.zp_flux is None
     assert photdm.photcal.zp_mag is None
@@ -423,7 +423,7 @@ def test_units_dimensionless_is_written_as_one():
     from volightcurve.vo_unit_codec import VO_DIMENSIONLESS_WIRE
 
     photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
-    text = _write_bytes(_mag_table(), photdms={"phot": photdm}).decode()
+    text = _write_bytes(_mag_table(), calibrations={"phot": [photdm]}).decode()
     assert VO_DIMENSIONLESS_WIRE == "1"
     assert re.search(r'name="zeroPointFlux"[^>]*unit="1"', text) or re.search(
         r'unit="1"[^>]*name="zeroPointFlux"', text
@@ -464,7 +464,7 @@ def test_units_old_empty_unit_attribute_is_read_as_dimensionless():
         fields='<FIELD ID="mag" name="mag" datatype="double" ucd="phot.mag" unit="mag"/>',
         rows="<TR><TD>12.0</TD></TR>",
     )
-    photcal = VOLightCurve(io.BytesIO(payload)).photdms["mag"].photcal
+    photcal = VOLightCurve(io.BytesIO(payload)).calibration_of("mag").photcal
     assert photcal.zp_flux.value == pytest.approx(1.0)
     assert photcal.zero_point._zp_flux_unit_text is None
 
@@ -477,8 +477,8 @@ def test_units_round_trip_of_dimensionless_and_electron_per_second():
     """
     for unit, expected in ((None, None), ("electron.s-1", "'electron'.s**-1")):
         photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit=unit))
-        payload = _write_bytes(_mag_table(), photdms={"phot": photdm})
-        back = VOLightCurve(io.BytesIO(payload)).photdms["phot"].photcal
+        payload = _write_bytes(_mag_table(), calibrations={"phot": [photdm]})
+        back = VOLightCurve(io.BytesIO(payload)).calibration_of("phot").photcal
         assert back.zero_point._zp_flux_unit_text == expected
 
 
@@ -505,11 +505,11 @@ def test_units_check_units_of_a_curve_lists_only_findings():
     clean = VOLightCurve.from_table(_mag_table())
     assert clean.check_units() == {}
     volc = VOLightCurve.from_table(_mag_table())
-    volc.photdms["phot"].photcal = PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1")
+    volc.calibration_of("phot").photcal = PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1")
     findings = volc.check_units()
     assert list(findings) == ["photcal:phot:zeroPointFlux"]
     assert findings["photcal:phot:zeroPointFlux"].ok
-    volc.photdms["phot"].photcal.zero_point._zp_flux_unit_text = "electron s-1"
+    volc.calibration_of("phot").photcal.zero_point._zp_flux_unit_text = "electron s-1"
     assert not volc.check_units()["photcal:phot:zeroPointFlux"].ok
 
 
@@ -545,19 +545,19 @@ def _two_flux_table() -> Table:
     return table
 
 
-def test_written_photdms_one_group_per_distinct_calibration():
+def test_written_calibrations_one_group_per_distinct_calibration():
     """Step 2: columns that share a ``PhotDM`` share a group; others get their own."""
     table = _two_flux_table()
     shared = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1", zp_mag=20.0))
     other = PhotDM(photcal=PhotCal(zp_flux=2.0, zp_flux_unit="electron.s-1"))
-    photdms = {
-        "sap_flux": shared,
-        "sap_flux_err": shared,
-        "pdcsap_flux": other,
-        "pdcsap_flux_err": other,
+    calibrations = {
+        "sap_flux": [shared],
+        "sap_flux_err": [shared],
+        "pdcsap_flux": [other],
+        "pdcsap_flux_err": [other],
     }
     buffer = io.BytesIO()
-    write_vo_lightcurve(buffer, table, table_name="t", photdms=photdms, timeorigin=0.0)
+    write_vo_lightcurve(buffer, table, table_name="t", calibrations=calibrations, timeorigin=0.0)
     text = buffer.getvalue().decode()
     groups = re.findall(r"<GROUP .*?</GROUP>", text, re.S)
     assert len(groups) == 2
@@ -567,28 +567,28 @@ def test_written_photdms_one_group_per_distinct_calibration():
     assert 'name="zeroPointReferenceMagnitude"' not in groups[1]
     assert "magnitudeSystem" not in text
     volc = VOLightCurve(io.BytesIO(buffer.getvalue()))
-    assert volc.photdms["sap_flux_err"] is volc.photdms["sap_flux"]
-    assert volc.photdms["pdcsap_flux"].photcal.zp_flux.value == pytest.approx(2.0)
-    assert volc.photdms["sap_flux"].photcal.zp_flux.value == pytest.approx(1.0)
+    assert volc.calibration_of("sap_flux_err") is volc.calibration_of("sap_flux")
+    assert volc.calibration_of("pdcsap_flux").photcal.zp_flux.value == pytest.approx(2.0)
+    assert volc.calibration_of("sap_flux").photcal.zp_flux.value == pytest.approx(1.0)
 
 
-def test_written_photdms_unlisted_error_column_stays_unlinked():
+def test_written_calibrations_unlisted_error_column_stays_unlinked():
     """Step 2: an error column that no ``PhotDM`` names is not linked to any group."""
     table = _two_flux_table()
     photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1"))
     buffer = io.BytesIO()
     write_vo_lightcurve(
-        buffer, table, table_name="t", photdms={"sap_flux": photdm, "pdcsap_flux": photdm}
+        buffer, table, table_name="t", calibrations={"sap_flux": [photdm], "pdcsap_flux": [photdm]}
     )
     text = buffer.getvalue().decode()
     assert re.findall(r"<FIELDref ref=\"([^\"]+)\"", text) == ["sap_flux", "pdcsap_flux"]
     assert not re.search(r'name="sap_flux_err"[^>]*ref=', text)
 
 
-def test_written_photdms_cannot_be_combined_with_the_flat_arguments():
-    """Step 2: the deprecated flat arguments and ``photdms`` exclude each other."""
-    with pytest.raises(ValueError, match="photdms"):
-        _write_bytes(_mag_table(), photdms={}, zero_point_flux=1.0)
+def test_written_calibrations_cannot_be_combined_with_the_flat_arguments():
+    """Step 2: the deprecated flat arguments and ``calibrations`` exclude each other."""
+    with pytest.raises(ValueError, match="calibrations"):
+        _write_bytes(_mag_table(), calibrations={}, zero_point_flux=1.0)
 
 
 def test_interpretation_runs_on_a_compliant_votable_and_assigns_ucd_from_a_name():
@@ -642,7 +642,7 @@ def test_keep_photcal_group_with_paramref_is_resolved():
     """
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name)
     assert volc.table.colnames == ["obs_time", "phot", "mag_err", "ogle_phase"]
-    photdm = volc.photdms["phot"]
+    photdm = volc.calibration_of("phot")
     photcal = photdm.photcal
     assert photcal.zero_point.zp_flux.to_value(u.Jy) == pytest.approx(2415.6497711876)
     assert photcal.zero_point.zp_mag is None
@@ -662,7 +662,7 @@ def test_keep_paramref_file_time_system_is_read_exactly():
 def test_limit_paramref_file_error_column_has_no_calibration():
     """LIMIT (round 6): ``mag_err`` has no link to the group, so it has no entry."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name)
-    assert "mag_err" not in volc.photdms
+    assert "mag_err" not in volc.calibrations
 
 
 # ---------------------------------------------------------------------------
@@ -694,7 +694,7 @@ def test_absent_old_wire_forms_are_read_as_none():
         fields='<FIELD ID="mag" name="mag" datatype="double" ucd="phot.mag" unit="mag"/>',
         rows="<TR><TD>12.0</TD></TR>",
     )
-    photdm = VOLightCurve(io.BytesIO(payload)).photdms["mag"]
+    photdm = VOLightCurve(io.BytesIO(payload)).calibration_of("mag")
     assert photdm.photcal.zp_flux is None
     assert photdm.photcal.zp_mag is None
     assert photdm.photcal.mag_sys is None
@@ -718,9 +718,9 @@ def _calibrated_mag_curve(*, zp_flux=3631.0, zp_mag=0.0) -> VOLightCurve:
         VOLightCurve: Curve whose ``phot`` column carries the calibration.
     """
     volc = VOLightCurve.from_table(_mag_table())
-    volc.photdms["phot"] = PhotDM(
+    volc.calibrations["phot"] = [PhotDM(
         photcal=PhotCal(zp_flux=zp_flux, zp_flux_unit="Jy", zp_mag=zp_mag)
-    )
+    )]
     return volc
 
 
@@ -728,7 +728,7 @@ def test_checked_conversion_problems_name_the_missing_items():
     """Step 4: ``conversion_problems`` lists what is missing and changes nothing."""
     volc = VOLightCurve.from_table(_mag_table())
     assert any("no photometric calibration" in p for p in volc.conversion_problems("phot"))
-    volc.photdms["phot"] = PhotDM(photcal=PhotCal(zp_flux=None, zp_mag=None))
+    volc.calibrations["phot"] = [PhotDM(photcal=PhotCal(zp_flux=None, zp_mag=None))]
     problems = volc.conversion_problems("phot")
     assert any("zp_flux" in p for p in problems)
     assert any("zp_mag" in p for p in problems)
@@ -741,11 +741,11 @@ def test_checked_conversion_problems_name_the_missing_items():
 def test_checked_conversion_without_calibration_raises_and_adds_no_column():
     """Step 4: no NaN column is invented; the conversion raises ``PhotCalError``."""
     volc = VOLightCurve.from_table(_mag_table())
-    volc.photdms.pop("phot", None)
+    volc.calibrations.pop("phot", None)
     with pytest.raises(PhotCalError):
         volc.add_flux_column_from_mag("phot")
     assert "flux_from_phot" not in volc.table.colnames
-    volc.photdms["phot"] = PhotDM(photcal=PhotCal(zp_flux=None, zp_mag=0.0))
+    volc.calibrations["phot"] = [PhotDM(photcal=PhotCal(zp_flux=None, zp_mag=0.0))]
     with pytest.raises(PhotCalError) as caught:
         volc.add_flux_column_from_mag("phot", new_col_name="f")
     assert any("zp_flux" in p for p in caught.value.problems)
@@ -757,7 +757,7 @@ def test_checked_conversion_with_calibration_adds_the_column_and_links_it():
     volc = _calibrated_mag_curve()
     name = volc.add_flux_column_from_mag("phot")
     assert name == "flux_from_phot"
-    assert volc.photdms[name] is volc.photdms["phot"]
+    assert volc.calibration_of(name) is volc.calibration_of("phot")
     assert volc.table[name].unit.is_equivalent(u.Jy)
     back = volc.add_mag_column_from_flux(name)
     assert back == f"mag_from_{name}"
@@ -839,7 +839,7 @@ def test_strict_reading_rejects_what_is_not_a_votable():
 def test_strict_reading_of_the_paramref_file_keeps_the_declared_calibration():
     """Step 5: a compliant file reads the same in strict mode."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=True)
-    assert volc.photdms["phot"].photcal.zp_flux.to_value(u.Jy) == pytest.approx(2415.6497711876)
+    assert volc.calibration_of("phot").photcal.zp_flux.to_value(u.Jy) == pytest.approx(2415.6497711876)
     assert volc.timesys.timeorigin == pytest.approx(2400000.5)
 
 
@@ -890,12 +890,12 @@ def test_suggestions_for_missing_name_only_the_absent_fields():
 
     volc = VOLightCurve.from_table(_mag_table())
     volc.timesys = TimeSys(timeorigin=2400000.5)
-    volc.photdms["phot"] = PhotDM(photcal=PhotCal(zp_flux=5.0, zp_flux_unit="Jy", mag_sys="AB"))
+    volc.calibrations["phot"] = [PhotDM(photcal=PhotCal(zp_flux=5.0, zp_flux_unit="Jy", mag_sys="AB"))]
     found = suggestions_for_missing(volc)
     assert set(found["time_system"]) == {"refposition", "timescale"}
     assert set(found["calibration"]["phot"]) == {"zp_mag", "zp_mag_unit"}
     assert volc.timesys.refposition is None
-    assert volc.photdms["phot"].photcal.zp_mag is None
+    assert volc.calibration_of("phot").photcal.zp_mag is None
 
 
 # ---------------------------------------------------------------------------

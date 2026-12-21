@@ -101,7 +101,7 @@ def test_vounit_zero_point_text_is_kept_verbatim():
     in a fresh process above, not here.
     """
     volc = VOLightCurve(io.BytesIO(_votable()), strict=True)
-    zero_point = volc.photdms["flux"].photcal.zero_point
+    zero_point = volc.calibration_of("flux").photcal.zero_point
     assert zero_point._zp_flux_unit_text == "'electron'.s**-1"
     assert _written_zero_point_unit(volc) == GAIA_FLUX_UNIT
 
@@ -118,14 +118,14 @@ def test_equivalent_units_still_convert():
 def test_cds_syntax_before_votable_1_4():
     """A VOTable 1.3 zero point is parsed in the CDS syntax."""
     volc = VOLightCurve(io.BytesIO(_votable(version="1.3", zp_unit="mJy", column_unit="mJy")), strict=True)
-    assert volc.photdms["flux"].photcal.zero_point.zp_flux.unit == u.mJy
+    assert volc.calibration_of("flux").photcal.zero_point.zp_flux.unit == u.mJy
     assert volc.conversion_problems("flux") == []
 
 
 def test_text_outside_the_declared_syntax_takes_the_previous_path():
     """``erg/s/cm2`` is not VOUnit; it is read as before (generic syntax), text kept."""
     volc = VOLightCurve(io.BytesIO(_votable(zp_unit="erg/s/cm2", column_unit="erg/s/cm2")), strict=True)
-    zero_point = volc.photdms["flux"].photcal.zero_point
+    zero_point = volc.calibration_of("flux").photcal.zero_point
     assert zero_point.zp_flux.unit == u.Unit("erg / (s cm2)")
     assert zero_point._zp_flux_unit_text == "erg/s/cm2"
     assert _written_zero_point_unit(volc) == "erg/s/cm2"
@@ -134,6 +134,6 @@ def test_text_outside_the_declared_syntax_takes_the_previous_path():
 def test_missing_zero_point_unit_is_ingested_and_reported_at_use():
     """No unit on the zero point: the file is read; conversion reports it."""
     volc = VOLightCurve(io.BytesIO(_votable(zp_unit=None)), strict=True)
-    assert volc.photdms["flux"].photcal.zero_point._zp_flux_unit_text is None
+    assert volc.calibration_of("flux").photcal.zero_point._zp_flux_unit_text is None
     problems = volc.conversion_problems("flux")
     assert problems and "dimensionless" in problems[0]

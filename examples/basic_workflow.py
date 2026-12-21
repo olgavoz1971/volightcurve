@@ -75,7 +75,7 @@ def main() -> None:
     axes[0].set_title("Magnitude view")
 
     # Direct PhotCal façade: mag → flux → mag round-trip (+ error helpers)
-    photdm = next(iter(volc.photdms.values()))
+    photdm = next(iter(volc.calibrations.values()))[0]
     pc: PhotCal = photdm.photcal
     mag_q = volc.table["mag"]
     mag_err_q = volc.table["mag_err"]

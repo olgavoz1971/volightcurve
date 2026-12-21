@@ -273,7 +273,8 @@ class VOLightCurve:
         self.field_timesys_ref: dict[str, str] = {}
         self.param_timesys_ref: dict[str, str | None] = {}
         self.coosys = None
-        self.photdms = {}  # maps column_name -> PhotDM instance
+        # Column name -> its calibrations (list of PhotDM); a column may have several
+        self.calibrations: dict[str, list[PhotDM]] = {}
         # Measurements the file declares (``measure`` GROUPs); see volightcurve.measurement
         self.measurements: list[Measurement] = []
         # PhotCal links the file declares in disagreement (votable_reader._extract_photdm_links)
@@ -345,7 +346,7 @@ class VOLightCurve:
             table (astropy.table.Table): Tabular lightcurve data.
 
         Returns:
-            VOLightCurve: Instance with ``table``, ``timesys``, and ``photdms`` populated.
+            VOLightCurve: Instance with ``table``, ``timesys``, and ``calibrations`` populated.
         """
         instance = cls.__new__(cls)
         instance.file_path = None
@@ -355,7 +356,7 @@ class VOLightCurve:
         instance.field_timesys_ref = {}
         instance.param_timesys_ref = {}
         instance.coosys = None
-        instance.photdms = {}
+        instance.calibrations = {}
         instance.measurements = []
         instance.photdm_link_conflicts = []
         instance.correct_units = False
@@ -424,8 +425,29 @@ class VOLightCurve:
 
         interpret(self, source="table")
 
+    def calibration_of(self, column: str) -> PhotDM | None:
+        """Gives the one calibration of a column, for code that needs exactly one.
+
+        Args:
+            column (str): Column name.
+
+        Returns:
+            PhotDM or None: The calibration; ``None`` when the column has none.
+
+        Raises:
+            ValueError: When the column has several calibrations: nothing is chosen
+                here (``calibrations`` lists them).
+        """
+        photdms = self.calibrations.get(column) or []
+        if len(photdms) > 1:
+            raise ValueError(
+                f"Column {column!r} has {len(photdms)} calibrations; this call needs one. "
+                "None is chosen here: see VOLightCurve.calibrations."
+            )
+        return photdms[0] if photdms else None
+
     def __repr__(self):
-        return f"<VOLightCurve: {len(self.table)} rows, {len(self.photdms)} PhotCals, jd0={self.jd0}>"
+        return f"<VOLightCurve: {len(self.table)} rows, {sum(len(v) for v in self.calibrations.values())} PhotCals, jd0={self.jd0}>"
 
     def __getitem__(self, key):
         """Allows row/column indexing directly on the underlying Astropy Table.
@@ -507,8 +529,7 @@ class VOLightCurve:
         for name in self.table.colnames:
             unit = self.table[name].unit
             if unit is None:
-                photdm = self.photdms.get(name)
-                if photdm is not None and photdm.photcal is not None:
+                if any(photdm.photcal is not None for photdm in self.calibrations.get(name) or []):
                     kind = "magnitude" if name in self.get_mag_colnames() else "flux"
                     if name in self.get_mag_colnames() or name in self.get_flux_colnames():
                         findings[f"column:{name}"] = UnitReport(
@@ -520,7 +541,9 @@ class VOLightCurve:
                         )
                 continue
             add(f"column:{name}", _unit_text_for_check(unit))
-        for column, photdm in self.photdms.items():
+        for column, photdm in (
+            (column, photdm) for column, photdms in self.calibrations.items() for photdm in photdms
+        ):
             photcal = photdm.photcal
             if photcal is not None:
                 if photcal.zp_flux is not None and photcal.zero_point._zp_flux_unit_text is not None:
@@ -550,7 +573,13 @@ class VOLightCurve:
         """
         if column not in self.table.colnames:
             raise KeyError(f"No column {column!r} in the table.")
-        photdm = self.photdms.get(column)
+        photdms = self.calibrations.get(column) or []
+        if len(photdms) > 1:
+            return [
+                f"Column {column!r} has {len(photdms)} calibrations; a conversion needs one "
+                "(VOLightCurve.calibrations lists them)."
+            ]
+        photdm = photdms[0] if photdms else None
         if photdm is None or photdm.photcal is None:
             return [f"Column {column!r} has no photometric calibration (photcal)."]
         unit = self.table[column].unit
@@ -567,7 +596,7 @@ class VOLightCurve:
 
         The check a provider (or an agent) calls on purpose before shipping a light
         curve. It reads what is declared and repairs nothing; reading a file never runs
-        it. For every column named in ``photdms`` (each link from a column to a
+        it. For every column named in ``calibrations`` (each link from a column to a
         ``PhotCal``) it reports:
 
         - a link to a column that is not in the table (names must match exactly, as
@@ -611,16 +640,20 @@ class VOLightCurve:
         flux_like = set(self.get_flux_colnames()) | set(self.get_flux_error_colnames())
         mag_like = set(self.get_mag_colnames()) | set(self.get_mag_error_colnames())
         findings: dict[str, list[str]] = {}
-        for column, photdm in self.photdms.items():
+        for column, photdm in (
+            (column, photdm) for column, photdms in self.calibrations.items() for photdm in (photdms or [None])
+        ):
             if column not in self.table.colnames:
                 same_but_case = [name for name in self.table.colnames if name.lower() == str(column).lower()]
                 hint = f" (the table has {same_but_case[0]!r}; names must match exactly)" if same_but_case else ""
                 findings[column] = [
                     f"A calibration is linked to column {column!r}, which is not in the table{hint}."
-                ]
+                ]  # once per column, also when it has several calibrations
                 continue
             if photdm is None or photdm.photcal is None:
-                findings[column] = [f"Column {column!r} is linked to no photometric calibration (photcal)."]
+                findings.setdefault(column, []).append(
+                    f"Column {column!r} is linked to no photometric calibration (photcal)."
+                )
                 continue
             unit = self.table[column].unit
             if column in mag_like:
@@ -642,7 +675,7 @@ class VOLightCurve:
                     f"column, nor the error or signal-to-noise ratio of one (UCD {ucd!r})."
                 ]
             if problems:
-                findings[column] = problems
+                findings.setdefault(column, []).extend(problems)
         for conflict in getattr(self, "photdm_link_conflicts", None) or []:
             column = conflict["column"]
             groups = ", ".join(repr(gid) if gid else "(GROUP without ID)" for gid in conflict["listed_by"])
@@ -669,9 +702,9 @@ class VOLightCurve:
                     keys = [label]
                 else:
                     keys = [
-                        column for column, photdm in self.photdms.items()
+                        column for column, photdms in self.calibrations.items()
                         if change.get("group") is not None
-                        and getattr(photdm, "source_group_id", None) == change["group"]
+                        and any(getattr(photdm, "source_group_id", None) == change["group"] for photdm in photdms)
                     ] or [f"PARAM {label}"]
                 for key in keys:
                     findings.setdefault(key, []).append(unit_correction_sentence(change))
@@ -747,7 +780,7 @@ class VOLightCurve:
         problems = self.conversion_problems(mag_col_name)
         if problems:
             raise PhotCalError(problems)
-        photdm = self.photdms[mag_col_name]
+        photdm = self.calibration_of(mag_col_name)
         flux = photdm.photcal.mag_to_flux(self.table[mag_col_name])
 
         # Physical equivalence: flux density is power/area/frequency (or wavelength).
@@ -760,7 +793,7 @@ class VOLightCurve:
 
         self.table[colname_out] = flux
         self.table[colname_out].info.meta = {'ucd': ucd}
-        self.photdms[colname_out] = photdm
+        self.calibrations[colname_out] = [photdm]
         return colname_out
 
     def add_mag_column_from_flux(self, flux_col_name, new_col_name=None):
@@ -785,11 +818,11 @@ class VOLightCurve:
         problems = self.conversion_problems(flux_col_name)
         if problems:
             raise PhotCalError(problems)
-        photdm = self.photdms[flux_col_name]
+        photdm = self.calibration_of(flux_col_name)
         mag = photdm.photcal.flux_to_mag(self.table[flux_col_name])
         self.table[colname_out] = mag
         self.table[colname_out].info.meta = {'ucd': 'phot.mag'}
-        self.photdms[colname_out] = photdm
+        self.calibrations[colname_out] = [photdm]
         return colname_out
 
     def derive_mag_error(self, mag_col_name):
@@ -832,7 +865,7 @@ class VOLightCurve:
 
         if mag_col_name not in self.table.colnames or not is_mag_column(self.table, mag_col_name):
             raise ValueError(f"{mag_col_name!r} is not a magnitude column.")
-        photdm = self.photdms.get(mag_col_name)
+        photdm = self.calibration_of(mag_col_name)
         if photdm is None or photdm.photcal is None:
             raise ValueError(
                 f"{mag_col_name!r} has no calibration group, so no column is known to "
@@ -1212,11 +1245,11 @@ class VOLightCurve:
         """Writes this lightcurve to a compliant IVOA VOTable XML file.
 
         Time system and calibration come from this instance (``timesys`` and
-        ``photdms``). ``refposition``, ``timescale`` and ``timeorigin`` override the
+        ``calibrations``). ``refposition``, ``timescale`` and ``timeorigin`` override the
         instance values when given. The flat calibration arguments
         (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
         ``effective_wavelength*``, ``filter_name``) are DEPRECATED: when any is given the
-        instance ``photdms`` are not used. Refer to `write_vo_lightcurve` for detailed
+        instance ``calibrations`` are not used. Refer to `write_vo_lightcurve` for detailed
         argument descriptions.
         """
         if refposition is None:
@@ -1263,7 +1296,7 @@ class VOLightCurve:
             )
         )
         if not flat_calibration_given:
-            write_kwargs["photdms"] = self.photdms
+            write_kwargs["calibrations"] = self.calibrations
         if self.coosys is not None:
             write_kwargs.update(
                 coosys_id=self.coosys.coosys_id,
@@ -1296,7 +1329,7 @@ def main():
         logger.info('Ingesting %s', filename)
         lc = VOLightCurve(file_path=filename)
         print_col_ucd(lc)
-        logger.info('%s', lc.photdms)
+        logger.info('%s', lc.calibrations)
         logger.info('%s', lc.timesys)
         logger.info('time columns: %s', get_time_colnames(lc))
         logger.info('flux columns: %s', get_flux_colnames(lc))

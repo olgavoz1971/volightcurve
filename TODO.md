@@ -78,7 +78,7 @@ Where the changes go:
 | `votable_writer.py` | writes `measure` groups and the new `PHOTCAL` PARAMs; checks the constraints of section 3.2 and fails, no silent repair |
 | `votable_reader.py`, `column_links.py` | reads `measure` groups first; falls back to the Note (section 3.5, step 3) and to our present convention; several `PHOTCAL` groups per column are no conflict |
 | lc_discovery plugins | each plugin declares its measurements (part 2), all plugins; the plugin knows the archive, volightcurve only checks |
-| skvo_veb_2 | nothing at first; `lc_bridge.py` pairing moves to `column_links` (ticket below) |
+| skvo_veb_2 | its own branch `proposed-annotation` (decided 2026-12-21): `lc_bridge.py` and its tests read `photdms` (49 uses; three as `getattr(volc, "photdms", None) or {}`, which silently finds no calibration after the rename). Changed once, after the volightcurve steps; until then use volightcurve `main` with the application. Later: `lc_bridge.py` pairing moves to `column_links` (ticket below) |
 
 **Compatibility.** None is required, not even with our own issued files: our
 tests record our choices, not a standard. Old-style files are re-issued by the
@@ -100,6 +100,9 @@ Original files of other providers (ESA DR4, GAVO, ARI) are not a goal: we
 neither break nor extend what the reader does with them now.
 
 **Rollback.**
+
+- Three repositories take part: volightcurve, lc_discovery and skvo_veb_2, each
+  with the tag and the branch below.
 
 - Before the work: tag the present heads, `before-proposed-annotation`, in
   volightcurve (`main`) and lc_discovery (`master`).

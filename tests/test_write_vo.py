@@ -179,7 +179,7 @@ if __name__ == "__main__":
 
 
 def test_write_votable_method_writes_the_calibration_of_the_instance():
-    """``VOLightCurve.write_votable`` passes the instance ``photdms`` to the writer."""
+    """``VOLightCurve.write_votable`` passes the instance ``calibrations`` to the writer."""
     import re
 
     from fixtures_votable import annotate_vo_roles
@@ -194,7 +194,7 @@ def test_write_votable_method_writes_the_calibration_of_the_instance():
         source,
         annotate_vo_roles(table),
         table_name="t",
-        photdms={"phot": PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))},
+        calibrations={"phot": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]},
         refposition="BARYCENTER",
         timescale="TDB",
         timeorigin=2400000.5,
@@ -270,7 +270,7 @@ def test_writer_keeps_a_signal_to_noise_column_in_the_group_it_is_linked_to():
     out = io.BytesIO()
     write_vo_lightcurve(
         out, annotate_vo_roles(table), table_name="t", timeorigin=2400000.5,
-        photdms={"FLUX": photdm, "SNR": photdm},
+        calibrations={"FLUX": [photdm], "SNR": [photdm]},
     )
     out.seek(0)
     volc = VOLightCurve(out, strict=True)
@@ -295,7 +295,7 @@ def test_writer_gives_no_photcal_group_to_a_non_measurement_column():
         annotate_vo_roles(table),
         table_name="t",
         timeorigin=2400000.5,
-        photdms={"mag": PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))},
+        calibrations={"mag": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]},
     )
     text = out.getvalue().decode()
     assert text.count("<GROUP ") == 1

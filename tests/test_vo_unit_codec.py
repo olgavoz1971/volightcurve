@@ -74,7 +74,7 @@ def test_write_vo_dimensionless_zp_uses_empty_unit_attribute():
 
     buf.seek(0)
     lc = VOLightCurve(buf)
-    photdm = next(iter(lc.photdms.values()), None)
+    photdm = next(iter(lc.calibrations.values()), [None])[0]
     assert photdm is not None and photdm.photcal is not None
     assert photdm.photcal.zero_point._zp_flux_unit_text is None
     assert not photdm.photcal.zero_point._zp_flux_unit_unparsed

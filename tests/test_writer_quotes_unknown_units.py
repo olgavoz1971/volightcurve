@@ -81,7 +81,7 @@ def _write(column_unit, zero_point_unit) -> bytes:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, table, "quoting", refposition="BARYCENTER", timescale="TCB",
-        timeorigin=2455197.5, binary=False, photdms={"flux": PhotDM(photcal=photcal)},
+        timeorigin=2455197.5, binary=False, calibrations={"flux": [PhotDM(photcal=photcal)]},
     )
     return buffer.getvalue()
 
@@ -129,7 +129,7 @@ import numpy as np
 from volightcurve import VOLightCurve
 volc = VOLightCurve(io.BytesIO(sys.stdin.buffer.read()), strict=True)
 assert volc.calibration_problems() == {}, volc.calibration_problems()
-photcal = volc.photdms["flux"].photcal
+photcal = volc.calibration_of("flux").photcal
 mag = photcal.flux_to_mag(volc.table["flux"].quantity)
 assert np.allclose(mag.value, 20.44 - 2.5 * np.log10([1000.0, 2000.0])), mag
 print("ok")

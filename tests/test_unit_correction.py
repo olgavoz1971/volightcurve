@@ -147,7 +147,7 @@ from volightcurve import read_lightcurve
 old, gaia = sys.stdin.buffer.read().split(b"\\0")
 for payload in (old, gaia):
     volc = read_lightcurve(io.BytesIO(payload), filename="x.vot", correct_units=CORRECT)
-    photcal = volc.photdms["flux"].photcal
+    photcal = volc.calibration_of("flux").photcal
     mag = photcal.flux_to_mag(volc.table["flux"].quantity)
     assert np.allclose(mag.value, [15.0, 12.5]), mag
 print("ok")

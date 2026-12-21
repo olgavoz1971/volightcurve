@@ -22,7 +22,7 @@ def _issued_flux_without_unit() -> VOLightCurve:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, table, "t", timescale="TDB", timeorigin=0.0, refposition="BARYCENTER",
-        photdms={"flux": photdm},
+        calibrations={"flux": [photdm]},
     )
     return VOLightCurve(io.BytesIO(buffer.getvalue()), strict=True)
 

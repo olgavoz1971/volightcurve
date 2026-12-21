@@ -25,5 +25,5 @@ def test_extract_photdm_resolves_inline_params():
 def test_volightcurve_ingest_uses_gavo_photdm_for_inline_params():
     """VOLightCurve attaches Gaia-style photcal metadata via the GAVO walker."""
     volc = VOLightCurve(io.BytesIO(_gaia_style_votable()))
-    photdm = volc.photdms["phot"]
+    photdm = volc.calibration_of("phot")
     assert photdm.filter.filter_id == "GAIA/GAIA3.G"

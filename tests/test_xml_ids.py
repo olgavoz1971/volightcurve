@@ -29,7 +29,7 @@ def written(**options) -> bytes:
         table[name].unit, table[name].meta["ucd"] = unit, ucd
     buffer = io.BytesIO()
     write_vo_lightcurve(buffer, table, "two bands", timescale="UTC", refposition="TOPOCENTER", timeorigin=0.0,
-                        binary=False, photdms={"b": photdm("B"), "v": photdm("V")}, **options)
+                        binary=False, calibrations={"b": [photdm("B")], "v": [photdm("V")]}, **options)
     return buffer.getvalue()
 
 
@@ -56,8 +56,8 @@ def test_two_photcal_groups_have_no_repeated_id():
 
 def test_calibration_is_read_back_without_the_ids():
     curve = VOLightCurve(io.BytesIO(written()), strict=True)
-    assert [curve.photdms[name].filter.filter_id for name in ("b", "v")] == ["Generic/Bessell.B", "Generic/Bessell.V"]
-    assert curve.photdms["b"].photcal.zp_flux.value == 3600.0 and curve.photdms["b"] is not curve.photdms["v"]
+    assert [curve.calibration_of(name).filter.filter_id for name in ("b", "v")] == ["Generic/Bessell.B", "Generic/Bessell.V"]
+    assert curve.calibration_of("b").photcal.zp_flux.value == 3600.0 and curve.calibration_of("b") is not curve.calibration_of("v")
 
 
 def test_an_id_given_by_the_caller_stays():

@@ -46,7 +46,7 @@ class ColumnLink:
 def columns_in_group(volc: "VOLightCurve", column: str) -> list[str]:
     """Lists the columns in the photcal group of a column, itself included.
 
-    Two columns are in one group when ``volc.photdms`` gives them the same ``PhotDM``
+    Two columns are in one group when ``volc.calibrations`` gives them the same ``PhotDM``
     object. Equal calibrations in two groups stay two groups.
 
     Args:
@@ -60,10 +60,13 @@ def columns_in_group(volc: "VOLightCurve", column: str) -> list[str]:
         KeyError: When ``column`` is not a column of the table.
     """
     _require_column(volc, column)
-    photdm = volc.photdms.get(column)
+    photdm = volc.calibration_of(column)
     if photdm is None:
         return []
-    return [name for name in volc.table.colnames if volc.photdms.get(name) is photdm]
+    return [
+        name for name in volc.table.colnames
+        if any(other is photdm for other in volc.calibrations.get(name) or [])
+    ]
 
 
 def error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
@@ -104,7 +107,7 @@ def error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
         )
     if not errors:
         return ColumnLink(None, NONE, f"The table has no {kind} error column.")
-    free_errors = [name for name in errors if volc.photdms.get(name) is None]
+    free_errors = [name for name in errors if not volc.calibrations.get(name)]
     if not free_errors:
         return ColumnLink(
             None,

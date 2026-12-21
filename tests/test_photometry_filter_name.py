@@ -64,7 +64,7 @@ def test_votable_photcal_filter_name_roundtrip():
     )
     buf.seek(0)
     volc = VOLightCurve(buf)
-    photdm = next(iter(volc.photdms.values()))
+    photdm = next(iter(volc.calibrations.values()))[0]
     assert photdm.filter_id == "Generic/Bessell.I"
     assert photdm.filter_name == "I"
     assert photdm.filter.name == "I"

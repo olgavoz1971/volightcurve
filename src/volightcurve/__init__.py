@@ -8,7 +8,7 @@ Start here. Most tasks need only these names:
 
 * ``read_lightcurve(path, filename=...)``: ingest a file into a ``VOLightCurve``.
 * ``write_lightcurve(volc, format, destination=...)``: save it (format chosen only there).
-* ``VOLightCurve``: ``table`` + ``timesys`` + ``photdms``. Its methods do the work:
+* ``VOLightCurve``: ``table`` + ``timesys`` + ``calibrations`` + ``measurements``. Its methods do the work:
   ``get_time_colnames`` / ``get_mag_colnames`` / ``get_flux_colnames`` (find columns by UCD),
   ``get_observation_times`` / ``get_observation_jd`` / ``get_observation_mjd`` (absolute
   times: the declared ``timeorigin`` is added; the source of the data never decides a

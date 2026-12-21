@@ -30,7 +30,7 @@ def _tess_like_payload(zero_point_unit: str = "count/s") -> bytes:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, t, "x", timeorigin=0.0, timescale="TDB", refposition="BARYCENTER",
-        binary=False, photdms={"flux": photdm, "flux_err": photdm},
+        binary=False, calibrations={"flux": [photdm], "flux_err": [photdm]},
     )
     return buffer.getvalue()
 
@@ -40,7 +40,7 @@ import io, sys
 import numpy as np
 from volightcurve import read_lightcurve
 lc = read_lightcurve(io.BytesIO(sys.stdin.buffer.read()), filename="x.vot")
-photcal = lc.photdms["flux"].photcal
+photcal = lc.calibration_of("flux").photcal
 flux = lc.table["flux"].quantity
 error = lc.table["flux_err"].quantity
 mag = photcal.flux_to_mag(flux)

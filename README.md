@@ -71,7 +71,7 @@ own plotting or analysis code.
 - **Time calibration** (origin, timescale, reference position) lives on
   ``volc.timesys`` (and related VOTable TIMESYS metadata when present).
 - **Photometric calibration** per photometry column lives in
-  ``volc.photdms`` (filter + ``PhotCal``), when the file supplied enough
+  ``volc.calibrations`` (column → list of ``PhotDM``: filter + ``PhotCal``), when the file supplied enough
   PhotDM / keyword metadata.
 
 **Column names are not the contract.** A time column may be called
@@ -121,8 +121,8 @@ Note: our class named ``PhotDM`` is a **per-column hub** on
 that name; its binding class for calibration is ``PhotCal``.
 
 ```text
-VOLightCurve.photdms[column]
-  └── PhotDM                 ← hub per photometry column
+VOLightCurve.calibrations[column]   (a list)
+  └── PhotDM                 ← one per calibration of the column
         ├── photometryFilter
         └── photcal (PhotCal)  ← façade — call mag_to_flux / … here
               ├── magnitudeSystem
@@ -173,7 +173,7 @@ A file keyword ``MAG0`` or ``ZP_MAG`` without ``ZP_FLUX`` stores the
 magnitude zero point only.
 
 Do **not** embed Pogson / asinh formulae in host apps — always call ``PhotCal``.
-Per-column PhotCals on ``VOLightCurve.photdms`` are the long-term model (mag and
+Per-column PhotCals on ``VOLightCurve.calibrations`` are the long-term model (mag and
 flux columns may differ).
 
 ## Install (editable, recommended)
@@ -260,11 +260,11 @@ The package has two parts, and it keeps them apart.
 | A magnitude column has no error column | ``volc.derive_mag_error(col)``: a ``<col>_error`` column from the signal-to-noise column (first) or the flux error and flux of the same calibration group (the table is not changed) |
 | Can this column be converted? Are the units fine? | ``volc.conversion_problems(col)``, ``volc.check_units()``; a failed conversion raises ``PhotCalError`` or ``UnitsError`` with the reason |
 | I ship a light curve (provider, agent): is every calibration link usable? | ``volc.calibration_problems()`` (call it on purpose before shipping; every column linked to a ``PhotCal`` must exist, be flux, magnitude or their error, and have a unit equivalent to the zero point; a photcal group holds at most one flux and one magnitude, each with one error; never raises, repairs nothing; empty means usable) |
-| I have a table and an explicit calibration | ``assemble_volightcurve(table, timeorigin=..., zp_flux=..., ...)`` (explicit calibration arguments); to attach several calibrations, build ``PhotDM`` objects (``PhotCal``, ``PhotometryFilter``) and use ``write_vo_lightcurve(..., photdms=...)`` |
+| I have a table and an explicit calibration | ``assemble_volightcurve(table, timeorigin=..., zp_flux=..., ...)`` (explicit calibration arguments); to attach several calibrations, build ``PhotDM`` objects (``PhotCal``, ``PhotometryFilter``) and use ``write_vo_lightcurve(..., calibrations=...)`` |
 | I want to save the product | ``write_lightcurve(volc, "votable_binary", destination=path)`` (the format is chosen only there) |
-| I want a VOTable straight from an Astropy table | ``write_vo_lightcurve(output, table, table_name, photdms=..., ...)`` (low level; ``write_lightcurve`` is the usual way) |
+| I want a VOTable straight from an Astropy table | ``write_vo_lightcurve(output, table, table_name, calibrations=..., ...)`` (low level; ``write_lightcurve`` is the usual way) |
 
-The in-memory product is a ``VOLightCurve``: ``table`` + ``timesys`` + ``photdms``.
+The in-memory product is a ``VOLightCurve``: ``table`` + ``timesys`` + ``calibrations`` + ``measurements``.
 Everything else exported by the package is for advanced use (zero-point classes,
 unit codec, keyword constants, suggestions); you do not need it for the situations above.
 
@@ -276,7 +276,7 @@ unit codec, keyword constants, suggestions); you do not need it for the situatio
 | ``correct_votable_units`` | Quotes electron-like units in raw VOTable bytes; returns the bytes and the list of changes |
 | ``write_lightcurve`` | Last file step (format chosen only here) |
 | ``assemble_volightcurve`` | Build a product from a table + explicit calibration |
-| ``VOLightCurve`` | Product: ``table`` + TIMESYS + ``photdms`` (see [structure](#volightcurve-structure-technical)) |
+| ``VOLightCurve`` | Product: ``table`` + TIMESYS + ``calibrations`` + ``measurements`` (see [structure](#volightcurve-structure-technical)) |
 | ``PhotCal`` | PhotDM façade: ``mag_to_flux`` / ``flux_to_mag`` (+ err helpers). Omitted zero points stay missing |
 | ``PhotCalError`` | Raised by those four methods when conversion is not possible |
 | ``inspect_conversion_photcal`` | Lists those reasons without writing defaults |
@@ -382,7 +382,8 @@ VOLightCurve
 │   ├── [col].info.meta['ucd']   IVOA role string (discovery API reads this)
 │   └── .meta          table-level keys (period, comments, ECSV flat keys, …)
 ├── timesys            TimeSys — timeorigin (JD0), timescale, refposition
-├── photdms            dict column_name → PhotDM (filter + PhotCal), when parsed
+├── calibrations       dict column_name → list of PhotDM (filter + PhotCal), when parsed
+├── measurements       list of Measurement (proposed annotation, docs/conventions.md §5)
 ├── coosys             optional coordinate metadata (VOTable)
 └── timesys_by_id, field_timesys_ref, …   VOTable TIMESYS wiring when present
 ```

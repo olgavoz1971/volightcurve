@@ -236,6 +236,35 @@ def _photcal_params_from_photdm(photdm) -> dict:
     return params
 
 
+def _one_calibration_per_column(calibrations: dict) -> dict:
+    """Checks ``calibrations`` and gives each column its one ``PhotDM``.
+
+    Args:
+        calibrations (dict): Column name to a list of ``PhotDM``.
+
+    Returns:
+        dict: Column name to ``PhotDM``; columns with an empty list are left out.
+
+    Raises:
+        TypeError: When a value is not a list or tuple of ``PhotDM``.
+        ValueError: When a column has more than one calibration (not written yet).
+    """
+    result = {}
+    for column, photdms in calibrations.items():
+        if not isinstance(photdms, (list, tuple)) or not all(isinstance(p, PhotDM) for p in photdms):
+            raise TypeError(
+                f"calibrations[{column!r}] must be a list of PhotDM, got {type(photdms).__name__}."
+            )
+        if len(photdms) > 1:
+            raise ValueError(
+                f"Column {column!r} has {len(photdms)} calibrations; writing several "
+                "calibrations of one column is not implemented yet."
+            )
+        if photdms:
+            result[column] = photdms[0]
+    return result
+
+
 def _photcal_group_specs(
     photdms: dict, phot_field_ids: list[str], error_field_ids: list[str], snr_field_ids: list[str] = ()
 ) -> list:
@@ -385,21 +414,21 @@ def write_vo_lightcurve(
     publication_id: str | None = None,
     facility_name: str | None = None,
     instrument_name: str | None = None,
-    photdms: dict | None = None,
+    calibrations: dict | None = None,
     infos: list[dict] | None = None,
     table_params: list[dict] | None = None,
 ):
     """Writes a lightcurve to a compliant IVOA VOTable (v1.4) XML file/stream.
 
     Nothing is invented: a value that is not given is not written. The photometric
-    calibration comes from ``photdms`` (column name to ``PhotDM``): one
+    calibration comes from ``calibrations`` (column name to a list of ``PhotDM``): one
     ``GROUP name="photcal"`` is written per distinct ``PhotDM`` object, referencing every
     column mapped to it (a flux and its error may share one). A ``PhotDM`` with nothing
     declared still gives a group, without value PARAMs. The flat keyword arguments
     (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
     ``effective_wavelength*``, ``filter_name``) are DEPRECATED: they describe one
     calibration for all photometry columns and are kept for one release. They cannot be
-    combined with ``photdms``.
+    combined with ``calibrations``.
 
     Column names are preserved. UCDs already stored on columns are written
     through; this function does not rename fields or drop columns
@@ -415,7 +444,7 @@ def write_vo_lightcurve(
         table_data (astropy.table.Table or pandas.DataFrame or VOLightCurve):
             The source lightcurve containing timing and photometry.
         table_name (str): Value for the `<TABLE name="...">` attribute (Obligatory).
-        filter_identifier (str, optional): DEPRECATED (use ``photdms``). Value for the
+        filter_identifier (str, optional): DEPRECATED (use ``calibrations``). Value for the
             ``filterIdentifier`` PARAM. Omitted from the photcal GROUP when absent.
         refposition (str, optional): Time reference position (e.g. 'BARYCENTER',
             'HELIOCENTER'). ``None`` when unknown.
@@ -427,7 +456,7 @@ def write_vo_lightcurve(
             is ``None``, the IVOA vocabulary term ``UNKNOWN`` is written for it.
         votable_description (str, optional): High-level global description. Defaults to None.
         creator (str, optional): Pipeline or entity creator name. Defaults to None.
-        zero_point_flux (float, optional): DEPRECATED (use ``photdms``). Zero point flux value.
+        zero_point_flux (float, optional): DEPRECATED (use ``calibrations``). Zero point flux value.
         zero_point_flux_unit (str, optional): DEPRECATED. Internal unit of zeroPointFlux
             (``None`` = dimensionless; written as ``VO_DIMENSIONLESS_WIRE``).
         zero_point_ref_mag (float, optional): DEPRECATED. Reference magnitude zero point.
@@ -442,7 +471,7 @@ def write_vo_lightcurve(
             ``xtype``, ``ref`` and ``content``. Written as given, repeated names included.
         ra (float, optional): RA of target in degrees. Defaults to None.
         dec (float, optional): Dec of target in degrees. Defaults to None.
-        filter_name (str, optional): DEPRECATED (use ``photdms``). Human-readable filter
+        filter_name (str, optional): DEPRECATED (use ``calibrations``). Human-readable filter
             name written as ``photDM:PhotometryFilter.name`` in the photcal GROUP (and a
             legacy table PARAM ``filter``). Defaults to None.
         period (float, optional): Variability period in days. Defaults to None.
@@ -469,13 +498,15 @@ def write_vo_lightcurve(
             ``arraysize`` (default ``*`` for ``char``), ``unit``, ``ucd``, ``utype``, ``ref`` (the
             ``TIMESYS`` ID, for a time value) and ``description``. Written as given and in
             this order, after the standard PARAMs of this function.
-        photdms (dict, optional): Column name to ``PhotDM``. Columns that share one
-            ``PhotDM`` object share one photcal GROUP. Photometry columns that are not
+        calibrations (dict, optional): Column name to a list of ``PhotDM``. Columns that
+            share one ``PhotDM`` object share one photcal GROUP. A column with more than one
+            calibration is not written yet (ticket "Proposed annotation", step 2). Photometry columns that are not
             listed are tied to one shared empty calibration; error columns that are not
             listed stay unlinked.
 
     Raises:
-        ValueError: When ``photdms`` is combined with the deprecated flat calibration
+        TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
+        ValueError: When ``calibrations`` is combined with the deprecated flat calibration
             arguments, or when an entry of ``table_params`` has no ``name`` or ``value`` or
             repeats the name of a PARAM already written.
     """
@@ -566,12 +597,13 @@ def write_vo_lightcurve(
             filter_name,
         )
     )
-    if photdms is not None and flat_given:
+    if calibrations is not None and flat_given:
         raise ValueError(
-            "photdms cannot be combined with the deprecated flat calibration arguments."
+            "calibrations cannot be combined with the deprecated flat calibration arguments."
         )
-    if photdms is None and not flat_given and hasattr(table_data, "photdms"):
-        photdms = table_data.photdms
+    if calibrations is None and not flat_given and hasattr(table_data, "calibrations"):
+        calibrations = table_data.calibrations
+    photdms = None if calibrations is None else _one_calibration_per_column(calibrations)
 
     # Preserve column UCDs. Link TIME-role fields to the TIMESYS we just wrote.
     phot_field_ids: list[str] = []
