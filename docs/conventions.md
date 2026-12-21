@@ -15,6 +15,7 @@ Each rule has one of these marks:
 | **IVOA** | Written in an IVOA document, which is cited |
 | **Ours** | Our agreement, where the IVOA documents say nothing or disagree. Other software does not have to follow it |
 | **Guess** | Based on column names. Not a VO way. Kept apart from the other two (section 4) |
+| **Proposal** | From our annotation proposal (`lightcurve-annotation/proposal/light-curve-annotation.md`), with its section. Not an IVOA standard (section 5) |
 
 Rules marked *planned* are decided but not in the code yet. The ticket is "One place
 for the pairing of columns" in [TODO.md](../TODO.md).
@@ -76,6 +77,9 @@ same `PhotDM` object in `VOLightCurve.photdms`. Two equal objects are two groups
 
 A *value* here is a flux or a magnitude column.
 
+These rules are used when a file has no `measure` groups (old style). A file with
+`measure` groups is read by section 5.
+
 **What the IVOA says.** VOTable 1.5, section 4.9: "The GROUP element is used to group
 together a set of FIELDs and PARAMs which are logically connected, like a value and
 its error." So a group may connect a value with its error. The standard does not say
@@ -128,3 +132,29 @@ error with a bare name (`jd mag err`; also `error`, `sigma`, `uncert`, `phot_err
 kind of the photometry column. A flux error gets no unit, because the unit of a flux is
 never guessed. Not done when the file has another photometry or error column, or declares
 a UCD or a contradicting unit for the error.
+
+## 5. Measurements (proposed annotation)
+
+Branch `proposed-annotation`; ticket "Proposed annotation in our issued light
+curves" in [TODO.md](../TODO.md). Proposal at commit `7e0cf65`. Corrections and
+clarifications of the proposal: [proposal_corrections.md](proposal_corrections.md).
+
+A *measurement* is one value, given as a flux, a magnitude or both, with the columns
+that belong to it. In a file it is a `GROUP name="measure"`; each member is listed by a
+`FIELDref` whose UCD gives the member's role (the *role UCD*). The role UCD may differ
+from the UCD of the column itself.
+
+| # | Rule | Mark |
+|---|---|---|
+| 5.1 | The role is given by the first word of the role UCD: `phot.flux…` and `phot.mag…` value; `stat.error` error; `stat.error.sys` systematic error; `stat.snr` signal-to-noise ratio; `time.epoch`, `time.start`, `time.end` time; `meta.code.qual` quality flag | **Proposal**, 3.2 |
+| 5.2 | A measurement has at least one value, at most one flux and at most one magnitude | **Proposal**, 3.2 |
+| 5.3 | An error, systematic error or ratio belongs to the value whose role UCD begins with its second word (`stat.error;phot.flux` to the `phot.flux…` value); each value has at most one of each | **Proposal**, 3.2 |
+| 5.4 | Several times and several flags may be members; at most one time is marked `meta.main` | **Proposal**, 3.2 |
+| 5.5 | UCDs are compared exactly, as in sections 1-3 | **Ours** |
+| 5.6 | The writer fails on a member without a known role; a reader ignores it | **Ours** (writer); **Proposal**, 3.2 (reader) |
+| 5.7 | Only values are members of a `PHOTCAL` group; errors, ratios, times and flags only of the `measure` group. *Planned* | **Proposal**, with our correction 1 |
+| 5.8 | The plugin declares its measurements; this package never builds a `measure` group by itself | **Ours** |
+
+Code: `src/volightcurve/measurement.py` (`Measurement`, `role_of_ucd`);
+`VOLightCurve.measurements`. Tests: `tests/test_measure_group.py`.
+

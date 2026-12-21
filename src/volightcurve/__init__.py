@@ -58,6 +58,7 @@ from .columns import (
     is_mag_column,
 )
 from .lightcurve import VOLightCurve, astropy_time_scale
+from .measurement import Measurement, role_of_ucd
 from .model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from .votable_reader import extract_coosys, extract_photdm, extract_timesys
 from .votable_writer import write_vo_lightcurve
@@ -94,6 +95,8 @@ __all__ = [
     "__version__",
     "add_ephemeris_params",
     "VOLightCurve",
+    "Measurement",
+    "role_of_ucd",
     "ColumnLink",
     "PhotCal",
     "PhotCalError",

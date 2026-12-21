@@ -50,6 +50,7 @@ from volightcurve.columns import (
     print_col_ucd,
     is_snr_column,
 )
+from volightcurve.measurement import Measurement
 from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from volightcurve.votable_reader import (
     _apply_gavo_votable_metadata,
@@ -273,6 +274,8 @@ class VOLightCurve:
         self.param_timesys_ref: dict[str, str | None] = {}
         self.coosys = None
         self.photdms = {}  # maps column_name -> PhotDM instance
+        # Measurements the file declares (``measure`` GROUPs); see volightcurve.measurement
+        self.measurements: list[Measurement] = []
         # PhotCal links the file declares in disagreement (votable_reader._extract_photdm_links)
         self.photdm_link_conflicts: list[dict] = []
         self.votable_description: str | None = None  # VOTABLE-level DESCRIPTION
@@ -353,6 +356,7 @@ class VOLightCurve:
         instance.param_timesys_ref = {}
         instance.coosys = None
         instance.photdms = {}
+        instance.measurements = []
         instance.photdm_link_conflicts = []
         instance.correct_units = False
         instance.unit_corrections = []
