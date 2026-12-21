@@ -9,6 +9,7 @@ import astropy.units as u
 from astropy.table import Table
 
 from volightcurve.vo_unit_codec import (
+    parse_unit_text,
     quoted_vounit_text,
     quoted_vounit_text_from_text,
     rewrite_astropy_empty_unit_attributes,
@@ -188,6 +189,30 @@ def _repair_votable_xml_char_param_ampersands(payload: bytes) -> bytes:
     return payload.replace(b"&amp;amp;", b"&amp;")
 
 
+def _zero_point_flux_ucd(unit_text) -> str:
+    """Gives the UCD of a zero-point flux from its unit (proposal, section 3.3).
+
+    ``phot.flux.density;arith.zp`` for a flux density (equivalent to Jy, or to a flux
+    per wavelength); ``phot.flux;arith.zp`` for any other unit (electrons per second,
+    maggies, a unit that does not parse).
+
+    Args:
+        unit_text (str, optional): Unit text of the zero-point flux.
+
+    Returns:
+        str: The UCD.
+    """
+    try:
+        unit = parse_unit_text(unit_text) if unit_text else None
+    except Exception:
+        unit = None
+    if unit is not None and (
+        unit.is_equivalent(u.Jy) or unit.is_equivalent(u.erg / u.s / u.cm**2 / u.AA)
+    ):
+        return "phot.flux.density;arith.zp"
+    return "phot.flux;arith.zp"
+
+
 def _photcal_params_from_photdm(photdm) -> dict:
     """Collects the declared photcal values of one ``PhotDM`` for writing.
 
@@ -198,8 +223,9 @@ def _photcal_params_from_photdm(photdm) -> dict:
         dict: Keys ``filter_identifier``, ``filter_name``, ``zero_point_flux``,
             ``zero_point_flux_unit`` (internal text or ``None``), ``zero_point_ref_mag``,
             ``zero_point_ref_mag_unit``, ``magnitude_system``, ``effective_wavelength``,
-            ``effective_wavelength_unit`` and ``description``; ``None`` for everything
-            not declared.
+            ``effective_wavelength_unit``, ``description``, ``zero_point_type`` (PhotDM
+            word), ``reference_is_default`` and ``softening_parameter``; ``None`` for
+            everything not declared.
     """
     params = {
         "filter_identifier": None,
@@ -212,6 +238,9 @@ def _photcal_params_from_photdm(photdm) -> dict:
         "effective_wavelength": None,
         "effective_wavelength_unit": "m",
         "description": None,
+        "zero_point_type": None,
+        "reference_is_default": False,
+        "softening_parameter": None,
     }
     phot_filter = photdm.filter
     if phot_filter is not None:
@@ -228,9 +257,15 @@ def _photcal_params_from_photdm(photdm) -> dict:
         if photcal.zp_flux is not None:
             params["zero_point_flux"] = float(getattr(photcal.zp_flux, "value", photcal.zp_flux))
             params["zero_point_flux_unit"] = to_internal(photcal.zero_point._zp_flux_unit_text)
+        zero_point = photcal.zero_point
         if photcal.zp_mag is not None:
             params["zero_point_ref_mag"] = float(getattr(photcal.zp_mag, "value", photcal.zp_mag))
-            params["zero_point_ref_mag_unit"] = photcal.zero_point._zp_mag_unit_text or "mag"
+            params["zero_point_ref_mag_unit"] = zero_point._zp_mag_unit_text or "mag"
+        params["zero_point_type"] = zero_point.type_word
+        params["reference_is_default"] = bool(getattr(zero_point, "reference_is_default", False))
+        softening = getattr(zero_point, "softening_parameter", None)
+        if softening is not None:
+            params["softening_parameter"] = float(getattr(softening, "value", softening))
         params["magnitude_system"] = photcal.mag_sys or None
         params["description"] = photcal.description or None
     return params
@@ -303,11 +338,18 @@ def _photcal_group_specs(
 
 
 def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, columns: list[str]) -> None:
-    """Adds one ``GROUP name="photcal"`` to the resource and links its columns.
+    """Adds one ``GROUP name="PHOTCAL"`` to the resource and lists its columns.
 
-    Only declared values become PARAMs. A declared ``description`` becomes the
-    GROUP's ``DESCRIPTION``. Every column gets ``FIELD/@ref`` and a ``FIELDref``
-    inside the group.
+    Only declared values become PARAMs, and the PhotDM defaults the model applied
+    (``zeroPointType``, ``referenceMagnitude``), written so that the file explains
+    itself; both only when the group has a zero-point flux. A declared
+    ``description`` becomes the GROUP's ``DESCRIPTION``. Every column is listed by a
+    ``FIELDref`` inside the group; no ``FIELD/@ref`` points to the group (ticket
+    "Proposed annotation", decision E).
+
+    Raises:
+        ValueError: When an ``Asinh`` zero point has no softening parameter, or a
+            ``LinearFlux`` group lists columns of different units.
 
     Args:
         vot_file: Astropy ``VOTableFile`` being built.
@@ -319,7 +361,7 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
     """
     from astropy.io.votable.tree import Group, Param, FieldRef
 
-    g = Group(vot_file, ID=group_id, name='photcal')
+    g = Group(vot_file, ID=group_id, name='PHOTCAL')
     # TimeSeries Note: utype is mandatory, ucd="phot" is recommended for the group.
     g.utype = "PhotDM:PhotCal"
     g.ucd = "phot"
@@ -347,13 +389,40 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
         add("filterIdentifier", params["filter_identifier"], "char",
             "photDM:PhotometryFilter.identifier", "meta.id;instr.filter", arraysize="*")
     if params["zero_point_flux"] is not None:
+        zp_type = params["zero_point_type"]
         add("zeroPointFlux", float(params["zero_point_flux"]), "double",
-            "photDM:PhotCal.zeroPoint.flux.value", "phot.flux;arith.zp",
+            "photDM:PhotCal.zeroPoint.flux.value", _zero_point_flux_ucd(params["zero_point_flux_unit"]),
             unit=to_wire(to_internal(params["zero_point_flux_unit"])))
-    if params["zero_point_ref_mag"] is not None:
-        add("zeroPointReferenceMagnitude", float(params["zero_point_ref_mag"]), "double",
-            "photDM:PhotCal.zeroPoint.referenceMagnitude.value", "phot.mag;arith.zp",
-            unit=params["zero_point_ref_mag_unit"])
+        add("zeroPointType", zp_type, "char", "photDM:PhotCal.zeroPoint.type", "meta.code",
+            arraysize="*")
+        if zp_type == "LinearFlux":
+            # Proposal 3.3: the reference is a measurement in the unit and with the UCD
+            # of the column it calibrates; default 1.
+            fields = [f for f in tab.fields if f.name in columns]
+            units = {_unit_text_for_check(f.unit) if f.unit is not None else None for f in fields}
+            if len(units) > 1:
+                raise ValueError(
+                    f"The LinearFlux calibration {group_id!r} lists columns of different "
+                    f"units ({sorted(str(x) for x in units)}); its reference value has one."
+                )
+            column_unit = next(iter(units), None)
+            ref_value = params["zero_point_ref_mag"]
+            ref_unit = params["zero_point_ref_mag_unit"] if ref_value is not None else column_unit
+            add("referenceMagnitude", 1.0 if ref_value is None else float(ref_value), "double",
+                "photDM:PhotCal.zeroPoint.referenceMagnitude.value",
+                (fields[0].ucd if fields and fields[0].ucd else "phot.flux"), unit=ref_unit)
+        else:
+            add("referenceMagnitude", float(params["zero_point_ref_mag"]), "double",
+                "photDM:PhotCal.zeroPoint.referenceMagnitude.value", "phot.mag",
+                unit=params["zero_point_ref_mag_unit"])
+        if zp_type == "Asinh":
+            if params["softening_parameter"] is None:
+                raise ValueError(
+                    f"The Asinh calibration {group_id!r} has no softening parameter; it "
+                    "has no default (proposal, section 3.3)."
+                )
+            add("softeningParameter", params["softening_parameter"], "double",
+                "photDM:AsinhZeroPoint.softeningParameter", "phot.calib", unit="")
     if params["magnitude_system"]:
         add("magnitudeSystem", str(params["magnitude_system"]), "char",
             "photDM:PhotCal.magnitudeSystem.type", "meta.code", arraysize="*")
@@ -375,9 +444,6 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
                 config={"version_1_2_or_later": True},
             )
         )
-        for f in tab.fields:
-            if f.name == name:
-                f.ref = group_id
     res.groups.append(g)
 
 
@@ -422,7 +488,7 @@ def write_vo_lightcurve(
 
     Nothing is invented: a value that is not given is not written. The photometric
     calibration comes from ``calibrations`` (column name to a list of ``PhotDM``): one
-    ``GROUP name="photcal"`` is written per distinct ``PhotDM`` object, referencing every
+    ``GROUP name="PHOTCAL"`` is written per distinct ``PhotDM`` object, listing every
     column mapped to it (a flux and its error may share one). A ``PhotDM`` with nothing
     declared still gives a group, without value PARAMs. The flat keyword arguments
     (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
@@ -460,7 +526,7 @@ def write_vo_lightcurve(
         zero_point_flux_unit (str, optional): DEPRECATED. Internal unit of zeroPointFlux
             (``None`` = dimensionless; written as ``VO_DIMENSIONLESS_WIRE``).
         zero_point_ref_mag (float, optional): DEPRECATED. Reference magnitude zero point.
-        zero_point_ref_mag_unit (str, optional): DEPRECATED. Unit of zeroPointReferenceMagnitude.
+        zero_point_ref_mag_unit (str, optional): DEPRECATED. Unit of referenceMagnitude.
         magnitude_system (str, optional): DEPRECATED. Type of magnitude system; not written
             when ``None``.
         effective_wavelength (float, optional): DEPRECATED. Effective wavelength value.
@@ -650,7 +716,14 @@ def write_vo_lightcurve(
             "magnitude_system": magnitude_system,
             "effective_wavelength": effective_wavelength,
             "effective_wavelength_unit": effective_wavelength_unit,
+            "description": None,
+            # A flat calibration is Pogson; its reference takes the PhotDM default.
+            "zero_point_type": "Pogson",
+            "reference_is_default": zero_point_ref_mag is None,
+            "softening_parameter": None,
         }
+        if zero_point_ref_mag is None:
+            flat_params["zero_point_ref_mag"] = 0.0
         group_specs = []
         shared_columns = phot_field_ids + error_field_ids
         if shared_columns:

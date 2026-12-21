@@ -549,7 +549,7 @@ class VOLightCurve:
                 if photcal.zp_flux is not None and photcal.zero_point._zp_flux_unit_text is not None:
                     add(f"photcal:{column}:zeroPointFlux", photcal.zero_point._zp_flux_unit_text)
                 if photcal.zp_mag is not None and photcal.zero_point._zp_mag_unit_text is not None:
-                    add(f"photcal:{column}:zeroPointReferenceMagnitude", photcal.zero_point._zp_mag_unit_text)
+                    add(f"photcal:{column}:referenceMagnitude", photcal.zero_point._zp_mag_unit_text)
             spectral = photdm.filter.spectral_location if photdm.filter is not None else None
             if spectral is not None and getattr(spectral, "unit", None) is not None:
                 add(f"photcal:{column}:effectiveWavelength", _unit_text_for_check(spectral.unit))

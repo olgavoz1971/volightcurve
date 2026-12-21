@@ -124,8 +124,10 @@ class PhotCal:
 
     Flat constructor args (``zp_flux``, ``zp_mag``, ``mag_sys``) remain supported
     and build a ``PogsonZeroPoint`` + ``MagnitudeSystem`` (compressed PhotDM).
-    Omitted zero points stay missing. They are not filled with a usable pair.
-    Conversion then raises :class:`PhotCalError`.
+    An omitted zero-point flux stays missing; conversion then raises
+    :class:`PhotCalError`. An omitted reference magnitude takes the PhotDM 1.1
+    default of the zero-point type (Appendix C: 0.0), as the annotation proposal
+    says (section 3.3); ``zero_point.reference_is_default`` tells it.
     """
 
     def __init__(
@@ -225,7 +227,8 @@ class PhotCal:
     ) -> list[str]:
         """Lists why this calibration cannot convert magnitude and flux.
 
-        Does not insert default zero points.
+        Inserts no zero-point flux. The reference magnitude may be the PhotDM default
+        (see the class docstring).
 
         Args:
             flux_unit: Flux column unit when a flux Quantity is in play.
@@ -239,6 +242,11 @@ class PhotCal:
         from volightcurve.photcal_check import inspect_conversion_photcal
 
         zp = self.zero_point
+        if zp.type_word is None:
+            return [
+                f"The zero-point type {zp.declared_type!r} is not known; PhotDM 1.1 "
+                "defines Pogson, Asinh and LinearFlux (0, 1, 2)."
+            ]
         zp_flux = None if zp._zp_flux is None else zp._zp_flux.value
         zp_mag = None if zp._zp_mag is None else zp._zp_mag.value
         # Judge the unit the conversion uses: the one the zero-point value carries, not

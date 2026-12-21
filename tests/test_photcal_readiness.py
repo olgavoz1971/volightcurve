@@ -8,11 +8,12 @@ from volightcurve.photcal_check import PhotCalError, inspect_conversion_photcal
 
 
 def test_empty_photcal_is_not_a_usable_zero_point():
-    """Omitted constructor arguments stay missing."""
+    """An omitted zero-point flux stays missing; the reference magnitude is the PhotDM default."""
     pc = PhotCal()
     problems = pc.conversion_problems()
     assert any("zp_flux" in item for item in problems)
-    assert any("zp_mag" in item for item in problems)
+    assert not any("zp_mag" in item for item in problems)
+    assert pc.zero_point.reference_is_default and pc.zp_mag.value == 0.0
     with pytest.raises(PhotCalError, match="zp_flux"):
         pc.mag_to_flux(16.0 * u.mag)
 

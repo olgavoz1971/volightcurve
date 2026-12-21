@@ -205,7 +205,7 @@ def test_write_votable_method_writes_the_calibration_of_the_instance():
     volc.write_votable(again, table_name="t")
     text = again.getvalue().decode()
     assert re.search(r'name="zeroPointFlux"[^>]*value="3631', text)
-    assert 'name="zeroPointReferenceMagnitude"' in text
+    assert 'name="referenceMagnitude"' in text
 
 
 def test_table_params_are_written_as_given_and_duplicates_are_refused():

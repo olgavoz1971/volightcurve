@@ -304,6 +304,10 @@ package"). To do: report the registry behaviour to Astropy.
 
 ## 6. An asinh calibration is read as Pogson
 
+**Status (2026-12-21): fixed on the branch `proposed-annotation`** (ticket "Proposed
+annotation", step 2a): the reader reads `zeroPointType` (word or integer) and
+`softeningParameter`; the example reads as `AsinhZeroPoint` with b = 1.4e-10.
+
 Found 2026-12-19 with the SDSS Stripe 82 LMCC example
 (`docs/examples/sdss_s82_lmcc_example_u.xml`).
 

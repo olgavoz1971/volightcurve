@@ -10,6 +10,7 @@ from volightcurve.vo_unit_codec import (
 )
 
 from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter
+from volightcurve.photdm import AsinhZeroPoint, ZeroPoint
 
 logger = logging.getLogger(__name__)
 
@@ -205,6 +206,34 @@ def _declared_float(value) -> float | None:
     return None if np.isnan(number) else number
 
 
+def _declared_zero_point(cal_params: dict) -> ZeroPoint:
+    """Builds the zero point a PhotCal GROUP declares.
+
+    The type comes from ``zeroPointType``: a PhotDM word (``Pogson``, ``Asinh``,
+    ``LinearFlux``) or its integer (0, 1, 2; PhotDM 1.1, section 3.4.4). Without it the
+    type is ``Pogson``, the PhotDM 1.1 default (Appendix C), as the annotation proposal
+    says (section 3.3). An unknown type gives a base ``ZeroPoint`` that keeps the
+    declared text and converts nothing (``PhotCal.conversion_problems`` reports it).
+
+    Args:
+        cal_params (dict): ``zp_flux``, ``zp_flux_unit``, ``zp_mag``, ``zp_mag_unit``,
+            ``zp_type`` and ``softening`` as read; any may be missing.
+
+    Returns:
+        ZeroPoint: The zero point.
+    """
+    values = {key: cal_params[key] for key in ("zp_flux", "zp_flux_unit", "zp_mag", "zp_mag_unit") if key in cal_params}
+    declared = cal_params.get("zp_type")
+    try:
+        zero_point = ZeroPoint.from_dmtype(declared or "", **values)
+    except ValueError:
+        zero_point = ZeroPoint(**values)
+    zero_point.declared_type = declared
+    if isinstance(zero_point, AsinhZeroPoint):
+        zero_point.softening_parameter = cal_params.get("softening")
+    return zero_point
+
+
 def _declared_text(value) -> str | None:
     """Reads a text PARAM value, treating an empty string as absent.
 
@@ -307,6 +336,8 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
     UT_MAG = "photDM:PhotCal.zeroPoint.referenceMagnitude.value"
     UT_MAG_LEGACY = "photDM:PhotCal.zeroPoint.referenceMagnitudeValue"
     UT_MAG_SYS = "photDM:PhotCal.magnitudeSystem.type"
+    UT_ZP_TYPE = "photDM:PhotCal.zeroPoint.type"
+    UT_SOFTENING = "photDM:AsinhZeroPoint.softeningParameter"
     UT_FILTER = "photDM:PhotometryFilter.identifier"
     UT_FILTER_NAME = "photDM:PhotometryFilter.name"
     UT_FILTER_SPEC = "photDM:PhotometryFilter.spectralLocation.value"
@@ -358,6 +389,10 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                             cal_params["zp_mag_unit"] = target_param.unit
                     elif ut == UT_MAG_SYS.lower():
                         cal_params["mag_sys"] = _declared_text(target_param.value)
+                    elif ut == UT_ZP_TYPE.lower():
+                        cal_params["zp_type"] = _declared_text(target_param.value)
+                    elif ut == UT_SOFTENING.lower():
+                        cal_params["softening"] = _declared_float(target_param.value)
                     elif ut == UT_FILTER.lower():
                         filter_params["filter_id"] = _declared_text(target_param.value)
                     elif ut == UT_FILTER_NAME.lower():
@@ -378,7 +413,12 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                             )
 
             phot_filter = PhotometryFilter(**filter_params)
-            photcal = PhotCal(**cal_params, photometry_filter=phot_filter, description=description)
+            photcal = PhotCal(
+                zero_point=_declared_zero_point(cal_params),
+                mag_sys=cal_params.get("mag_sys"),
+                photometry_filter=phot_filter,
+                description=description,
+            )
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
             photdm.source_group_id = str(group_id) if group_id else None
             if group_id:

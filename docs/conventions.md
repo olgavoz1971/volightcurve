@@ -154,6 +154,10 @@ from the UCD of the column itself.
 | 5.6 | The writer fails on a member without a known role; a reader ignores it | **Ours** (writer); **Proposal**, 3.2 (reader) |
 | 5.7 | Only values are members of a `PHOTCAL` group; errors, ratios, times and flags only of the `measure` group. *Planned* | **Proposal**, with our correction 1 |
 | 5.8 | The plugin declares its measurements; this package never builds a `measure` group by itself | **Ours** |
+| 5.9 | A missing `referenceMagnitude` is 0 (Pogson, Asinh) and a missing `zeroPointType` is `Pogson`: the PhotDM 1.1 defaults (Appendix C). `ZeroPoint.reference_is_default` tells it. A missing zero-point flux stays missing | **Proposal**, 3.3; **IVOA**, PhotDM 1.1 |
+| 5.10 | `PHOTCAL` PARAMs written: `zeroPointFlux` with UCD `phot.flux.density;arith.zp` for a flux density, else `phot.flux;arith.zp`; `zeroPointType` as a word; `referenceMagnitude` (`phot.mag`, `mag`; for `LinearFlux` the UCD and unit of the column, default 1); `softeningParameter` (`phot.calib`, `unit=""`, required for `Asinh`). The type and the reference are written also when they hold the default, and only when there is a zero-point flux | **Proposal**, 3.3; `;arith.zp` and "always written" **Ours** |
+| 5.11 | `zeroPointType` is read as a word or as the PhotDM integer (0, 1, 2); an unknown type converts nothing and is reported by `conversion_problems` | **Proposal**, 3.3; **IVOA**, PhotDM 1.1, section 3.4.4 |
+| 5.12 | The group is named `PHOTCAL`; it lists its columns by `FIELDref`; no `FIELD/@ref` points to it | **Proposal**, 3.1; decision E of the ticket |
 
 Code: `src/volightcurve/measurement.py` (`Measurement`, `role_of_ucd`);
 `VOLightCurve.measurements`. Tests: `tests/test_measure_group.py`.

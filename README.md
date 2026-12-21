@@ -277,7 +277,7 @@ unit codec, keyword constants, suggestions); you do not need it for the situatio
 | ``write_lightcurve`` | Last file step (format chosen only here) |
 | ``assemble_volightcurve`` | Build a product from a table + explicit calibration |
 | ``VOLightCurve`` | Product: ``table`` + TIMESYS + ``calibrations`` + ``measurements`` (see [structure](#volightcurve-structure-technical)) |
-| ``PhotCal`` | PhotDM façade: ``mag_to_flux`` / ``flux_to_mag`` (+ err helpers). Omitted zero points stay missing |
+| ``PhotCal`` | PhotDM façade: ``mag_to_flux`` / ``flux_to_mag`` (+ err helpers). An omitted zero-point flux stays missing; an omitted reference magnitude is the PhotDM default 0 |
 | ``PhotCalError`` | Raised by those four methods when conversion is not possible |
 | ``inspect_conversion_photcal`` | Lists those reasons without writing defaults |
 | ``PogsonZeroPoint`` | Nested zero-point implementing Pogson scale |

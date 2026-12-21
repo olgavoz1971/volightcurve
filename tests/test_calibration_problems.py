@@ -119,10 +119,11 @@ def test_link_to_a_missing_column_is_reported():
     assert "not in the table" in problems["no_such_column"][0]
 
 
-def test_missing_zero_point_unit_and_magnitude_are_reported():
+def test_missing_zero_point_unit_is_reported_missing_magnitude_is_the_default():
+    """A missing reference magnitude is the PhotDM default 0 (proposal 3.3), no problem."""
     raw = _votable([("flux", "phot.flux", "Jy", True)], zp_unit=None, with_zp_mag=False)
     text = " ".join(_problems(raw)["flux"])
-    assert "Zero-point magnitude (zp_mag) is missing" in text
+    assert "zp_mag" not in text
     assert "dimensionless" in text
 
 

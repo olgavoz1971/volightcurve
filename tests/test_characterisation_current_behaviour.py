@@ -127,7 +127,7 @@ def test_keep_conversion_without_zero_points_raises_and_names_what_is_missing():
         photcal.mag_to_flux(np.array([12.5]) * u.mag)
     message = str(caught.value)
     assert "zp_flux" in message
-    assert "zp_mag" in message
+    assert "zp_mag" not in message  # the reference magnitude is the PhotDM default 0
 
 
 def test_keep_conversion_problems_lists_missing_zero_points_without_raising():
@@ -155,7 +155,7 @@ def test_keep_zero_points_are_not_written_when_absent():
     """KEEP: absent zero points are not written (no ``zeroPoint`` PARAM)."""
     text = _write_bytes(_mag_table()).decode()
     assert "zeroPointFlux" not in text
-    assert "zeroPointReferenceMagnitude" not in text
+    assert "referenceMagnitude" not in text and "zeroPointType" not in text
 
 
 def test_keep_one_calibration_group_per_declared_column_is_read():
@@ -208,7 +208,7 @@ def test_keep_zero_point_comment_builds_calibration_with_declared_values():
     table.meta["comments"] = ["ZP_FLUX=2.5"]
     photcal = VOLightCurve.from_table(table).calibration_of("mag").photcal
     assert photcal.zp_flux.value == pytest.approx(2.5)
-    assert photcal.zp_mag is None
+    assert photcal.zp_mag.value == 0.0 and photcal.zero_point.reference_is_default
 
 
 # ---------------------------------------------------------------------------
@@ -379,12 +379,12 @@ def test_written_6_absent_calibration_still_gives_an_empty_photcal_group():
 
 
 def test_written_6_absent_calibration_round_trip_stays_absent():
-    """Step 2: nothing declared on write is ``None`` on read."""
+    """Step 2: nothing declared on write is ``None`` on read; the reference magnitude is the PhotDM default."""
     volc = VOLightCurve(io.BytesIO(_write_bytes(_mag_table())))
     photdm = volc.calibration_of("phot")
     assert photdm.photcal.mag_sys is None
     assert photdm.photcal.zp_flux is None
-    assert photdm.photcal.zp_mag is None
+    assert photdm.photcal.zero_point.reference_is_default
     assert photdm.filter_id is None
     assert volc.timesys.timeorigin is None
     assert volc.timesys.refposition is None
@@ -514,7 +514,10 @@ def test_units_check_units_of_a_curve_lists_only_findings():
 
 
 def test_written_flat_route_links_the_error_column_to_the_group():
-    """Step 2: a flux or magnitude error shares the group of the photometry (flat route)."""
+    """Step 2: a flux or magnitude error shares the group of the photometry (flat route).
+
+    The group lists its columns by FIELDref only; no FIELD/@ref points to it (decision E).
+    """
     table = Table()
     table["obs_time"] = np.array([1.0, 2.0])
     table["mag"] = np.array([12.0, 12.1])
@@ -524,7 +527,7 @@ def test_written_flat_route_links_the_error_column_to_the_group():
     text = _write_bytes(table).decode()
     assert re.findall(r"<FIELDref ref=\"([^\"]+)\"", text) == ["mag", "mag_err"]
     group_id = re.search(r'<GROUP ID="([^"]+)"', text).group(1)
-    assert re.search(rf'name="mag_err"[^>]*ref="{group_id}"', text)
+    assert not re.search(rf'<FIELD [^>]*ref="{group_id}"', text)
 
 
 def _two_flux_table() -> Table:
@@ -563,8 +566,8 @@ def test_written_calibrations_one_group_per_distinct_calibration():
     assert len(groups) == 2
     assert groups[0].count("<FIELDref") == 2
     assert groups[1].count("<FIELDref") == 2
-    assert 'name="zeroPointReferenceMagnitude"' in groups[0]
-    assert 'name="zeroPointReferenceMagnitude"' not in groups[1]
+    assert re.search(r'name="referenceMagnitude"[^>]*value="20', groups[0])
+    assert re.search(r'name="referenceMagnitude"[^>]*value="0', groups[1])  # PhotDM default
     assert "magnitudeSystem" not in text
     volc = VOLightCurve(io.BytesIO(buffer.getvalue()))
     assert volc.calibration_of("sap_flux_err") is volc.calibration_of("sap_flux")
@@ -645,7 +648,7 @@ def test_keep_photcal_group_with_paramref_is_resolved():
     photdm = volc.calibration_of("phot")
     photcal = photdm.photcal
     assert photcal.zero_point.zp_flux.to_value(u.Jy) == pytest.approx(2415.6497711876)
-    assert photcal.zero_point.zp_mag is None
+    assert photcal.zero_point.reference_is_default
     assert photcal.magnitude_system.type == "Vega"
     assert photdm.filter.filter_id == "Generic/Bessell.I"
     assert photdm.filter.spectral_location.to_value(u.m) == pytest.approx(8.020142e-07)
@@ -696,7 +699,7 @@ def test_absent_old_wire_forms_are_read_as_none():
     )
     photdm = VOLightCurve(io.BytesIO(payload)).calibration_of("mag")
     assert photdm.photcal.zp_flux is None
-    assert photdm.photcal.zp_mag is None
+    assert photdm.photcal.zero_point.reference_is_default
     assert photdm.photcal.mag_sys is None
     assert photdm.filter_id is None
     assert photdm.filter.spectral_location is None
@@ -731,7 +734,7 @@ def test_checked_conversion_problems_name_the_missing_items():
     volc.calibrations["phot"] = [PhotDM(photcal=PhotCal(zp_flux=None, zp_mag=None))]
     problems = volc.conversion_problems("phot")
     assert any("zp_flux" in p for p in problems)
-    assert any("zp_mag" in p for p in problems)
+    assert not any("zp_mag" in p for p in problems)  # PhotDM default
     assert volc.table.colnames == ["obs_time", "phot", "flux_error"]
     assert _calibrated_mag_curve().conversion_problems("phot") == []
     with pytest.raises(KeyError):
@@ -893,9 +896,9 @@ def test_suggestions_for_missing_name_only_the_absent_fields():
     volc.calibrations["phot"] = [PhotDM(photcal=PhotCal(zp_flux=5.0, zp_flux_unit="Jy", mag_sys="AB"))]
     found = suggestions_for_missing(volc)
     assert set(found["time_system"]) == {"refposition", "timescale"}
-    assert set(found["calibration"]["phot"]) == {"zp_mag", "zp_mag_unit"}
+    assert "phot" not in found.get("calibration", {})  # the reference magnitude has a default
     assert volc.timesys.refposition is None
-    assert volc.calibration_of("phot").photcal.zp_mag is None
+    assert volc.calibration_of("phot").photcal.zero_point.reference_is_default
 
 
 # ---------------------------------------------------------------------------

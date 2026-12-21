@@ -143,12 +143,10 @@ def test_gaia_photcal_groups_link_every_listed_column():
 
 
 def test_gaia_file_is_checked_as_declared():
-    """Read as declared: Gaia gives no reference magnitude, Jy against electron/s, extra links."""
+    """Read as declared: Jy against electron/s, extra links. No reference magnitude: 0."""
     problems = _read(_gaia_transit_votable()).calibration_problems()
     for _band, prefix, _zp, _wl in _GAIA_BANDS:
-        assert problems[f"{prefix}_mag"] == [
-            "Zero-point magnitude (zp_mag) is missing, so magnitude and flux cannot be converted."
-        ]
+        assert f"{prefix}_mag" not in problems
         assert any("not equivalent" in text for text in problems[f"{prefix}_flux"])
         assert any("not a flux or magnitude" in text for text in problems[f"{prefix}_obs_time"])
 

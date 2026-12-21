@@ -96,11 +96,23 @@ class ZeroPoint:
     Args:
         zp_flux: Zero-point flux value or Quantity.
         zp_flux_unit: Unit string for ``zp_flux`` when not a Quantity.
-        zp_mag: Reference magnitude value or Quantity.
+        zp_mag: Reference magnitude value or Quantity. When omitted, the PhotDM 1.1
+            default of the subtype is used (``default_reference_mag``; PhotDM 1.1,
+            Appendix C: 0.0) and ``reference_is_default`` is set.
         zp_mag_unit: Unit string for ``zp_mag`` when not a Quantity.
+
+    Attributes:
+        type_word (str or None): PhotDM zero-point type, as written in the
+            ``zeroPointType`` PARAM (``Pogson``, ``Asinh``, ``LinearFlux``); ``None``
+            for this base class, which also stands for a type a file declares but this
+            package does not know (``declared_type``).
     """
 
     dmtype = "photdm:ZeroPoint"
+    type_word: str | None = None
+    # PhotDM 1.1, Appendix C: referenceMagnitude.value default 0.0. None: no default
+    # here (LinearFlux: the default 1 is in the unit of the column, unknown here).
+    default_reference_mag: float | None = None
 
     def __init__(
         self,
@@ -108,7 +120,13 @@ class ZeroPoint:
         zp_flux_unit=None,
         zp_mag=None,
         zp_mag_unit=None,
+        declared_type: str | None = None,
     ):
+        self.declared_type = declared_type
+        self.reference_is_default = zp_mag is None and self.default_reference_mag is not None
+        if self.reference_is_default:
+            zp_mag = self.default_reference_mag
+            zp_mag_unit = zp_mag_unit or "mag"
         internal_flux_unit = to_internal(zp_flux_unit)
         self._zp_flux_unit_text = internal_flux_unit
         self._zp_flux_unit_unparsed = False
@@ -210,11 +228,11 @@ class ZeroPoint:
             ValueError: If ``dmtype`` is unknown.
         """
         key = (dmtype or "").strip()
-        if key in ("photdm:PogsonZeroPoint", "PogsonZeroPoint", "pogson", ""):
+        if key in ("photdm:PogsonZeroPoint", "PogsonZeroPoint", "pogson", "Pogson", "0", ""):
             return PogsonZeroPoint(**kwargs)
-        if key in ("photdm:AsinhZeroPoint", "AsinhZeroPoint", "asinh"):
+        if key in ("photdm:AsinhZeroPoint", "AsinhZeroPoint", "asinh", "Asinh", "1"):
             return AsinhZeroPoint(**kwargs)
-        if key in ("photdm:LinearFluxZeroPoint", "LinearFluxZeroPoint", "linear"):
+        if key in ("photdm:LinearFluxZeroPoint", "LinearFluxZeroPoint", "linear", "LinearFlux", "2"):
             return LinearFluxZeroPoint(**kwargs)
         raise ValueError(f"ZeroPoint of type {dmtype!r} not supported")
 
@@ -228,6 +246,8 @@ class PogsonZeroPoint(ZeroPoint):
     """photDM:PogsonZeroPoint -- classic Pogson magnitude↔flux relation."""
 
     dmtype = "photdm:PogsonZeroPoint"
+    type_word = "Pogson"
+    default_reference_mag = 0.0
 
     def mag_to_flux(self, mag):
         """Converts magnitude to flux via Pogson: ``F = F0 * 10**(-0.4*(m-m0))``.
@@ -345,6 +365,8 @@ class AsinhZeroPoint(ZeroPoint):
     """
 
     dmtype = "photdm:AsinhZeroPoint"
+    type_word = "Asinh"
+    default_reference_mag = 0.0
 
     def __init__(self, softening_parameter=None, **kwargs):
         super().__init__(**kwargs)
@@ -385,6 +407,7 @@ class LinearFluxZeroPoint(ZeroPoint):
     """photDM:LinearFluxZeroPoint stub -- conversion not implemented yet."""
 
     dmtype = "photdm:LinearFluxZeroPoint"
+    type_word = "LinearFlux"
 
     def mag_to_flux(self, mag):
         """Linear flux zero-point mag→flux is not implemented yet."""
