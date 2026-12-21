@@ -31,9 +31,23 @@ What changes in the file:
 | 7 | Absent `zeroPointType` / `referenceMagnitude`: the PhotDM default is implied | 3.3 | ticket "How to avoid the silent fallback to Pogson" (postponed) |
 | 8 | Group name as in the Note | 3.1 | we write `photcal`; readers compare names without case |
 
-To decide: errors and SNR inside `PHOTCAL` groups (today listed there; in the
-proposal they belong to `measure`); `utype="adhoc:location"` on `FIELDref`s;
-`FIELD/@ref` when a column has several `PHOTCAL` groups.
+Decided (2026-12-21):
+
+- Only values are members of a `PHOTCAL` group; errors, SNR, times and flags
+  only of the `measure` group (`docs/proposal_corrections.md`, entry 1).
+- Links: a `PHOTCAL` group lists its values by `FIELDref`; `FIELD/@ref` is
+  written too when a column has exactly one `PHOTCAL` group (for readers of
+  the Note). The reader understands both ways, and adds them up.
+- Every issued file has the new style. Each plugin declares its
+  measurements: the plugin knows its archive and makes these decisions.
+  volightcurve builds no `measure` group by itself (no default decisions) and
+  fails when a plugin declares none. The old style is only read, never
+  written.
+- `utype="adhoc:location"` on `FIELDref`s: kept. Question for GAVO: what it
+  means and whether it should stay.
+- The reader tries the new style first (`measure` groups). Without them it
+  reads as today: pairing by the photcal group (`column_links`), errors listed
+  in `PHOTCAL` groups included.
 
 Where the changes go:
 
@@ -42,15 +56,27 @@ Where the changes go:
 | `model.py`, `lightcurve.py` | a column has a list of `PhotDM`; new object for one measurement (values, errors, SNR, times, flags) |
 | `votable_writer.py` | writes `measure` groups and the new `PHOTCAL` PARAMs; checks the constraints of section 3.2 and fails, no silent repair |
 | `votable_reader.py`, `column_links.py` | reads `measure` groups first; falls back to the Note (section 3.5, step 3) and to our present convention; several `PHOTCAL` groups per column are no conflict |
-| lc_discovery plugins | each plugin declares its measurements (part 2); the plugin knows the archive, volightcurve only checks |
+| lc_discovery plugins | each plugin declares its measurements (part 2), all plugins; the plugin knows the archive, volightcurve only checks |
 | skvo_veb_2 | nothing at first; `lc_bridge.py` pairing moves to `column_links` (ticket below) |
 
-To decide: a plugin that declares no measurement gets no `measure` group (the
-reader falls back to the Note), or one built from our present convention
-(same photcal group, same measurement).
+**Compatibility.** None is required, not even with our own issued files: our
+tests record our choices, not a standard. Old-style files are re-issued by the
+plugins. The tag `before-proposed-annotation` keeps the old tests with the old
+code.
 
-Files already issued and files of other providers (ESA DR4, GAVO, ARI) must
-still be read as today: the existing tests on them are the compatibility check.
+**Tests on the branch**, kept in two groups:
+
+- Old-style annotation: tests of what we write today (errors in `PHOTCAL`,
+  `zeroPointReferenceMagnitude`, no `measure` group) are rewritten for the new
+  style or deleted, each named in the commit message. Tests of reading
+  old-style files stay and carry the pytest marker `note_annotation`, so that
+  `-m note_annotation` shows what depends on the old style.
+- New annotation: new tests in their own files (for example
+  `test_measure_group.py`, `test_photcal_proposed.py`), few, following the
+  proposal sections.
+
+Original files of other providers (ESA DR4, GAVO, ARI) are not a goal: we
+neither break nor extend what the reader does with them now.
 
 **Rollback.**
 
