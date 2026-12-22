@@ -1,7 +1,7 @@
 """The measurement of the proposed annotation (proposal, section 3.2)."""
 
 from volightcurve import Measurement, role_of_ucd
-from volightcurve.measurement import ERROR, FLAG, FLUX, MAG, SNR, SYS_ERROR, TIME, VALUE
+from volightcurve.measurement import ANCILLARY, ERROR, FLAG, FLUX, MAG, SNR, SYS_ERROR, TIME
 
 
 def test_roles_from_the_first_word_of_the_role_ucd():
@@ -14,8 +14,9 @@ def test_roles_from_the_first_word_of_the_role_ucd():
     assert role_of_ucd("time.epoch;meta.main") == TIME
     assert role_of_ucd("time.start") == TIME
     assert role_of_ucd("meta.code.qual") == FLAG
-    assert role_of_ucd("instr.background") == VALUE  # correction 2: any other quantity
-    assert role_of_ucd("phot.fluxes") == VALUE
+    assert role_of_ucd("instr.background") == ANCILLARY  # any other UCD
+    assert role_of_ucd("time.duration;obs.exposure") == ANCILLARY
+    assert role_of_ucd("phot.fluxes") == ANCILLARY
     assert role_of_ucd("") is None
 
 
@@ -30,8 +31,8 @@ def test_gaia_like_measurement_is_valid():
         "rejected_by_variability": "meta.code.qual",
     })
     assert m.problems() == []
-    assert m.value_of("g_flux_error") == "g_flux"
-    assert m.value_of("g_flux_over_error") == "g_flux"
+    assert m.owner_of("g_flux_error") == "g_flux"
+    assert m.owner_of("g_flux_over_error") == "g_flux"
     assert m.columns(FLAG) == ["rejected_by_photometry", "rejected_by_variability"]
 
 
@@ -43,23 +44,34 @@ def test_problems_are_listed_not_repaired():
     })
     problems = " ".join(m.problems())
     assert "more than one value" in problems
-    assert "'mag_err'" in problems and "belongs to no value" in problems
-    assert Measurement({"t": "time.epoch"}).problems() == ["The measurement has no value."]
+    assert "'mag_err'" in problems and "belongs to no member" in problems
+    assert "no time member" in problems
+    assert "no value" in " ".join(Measurement({"t": "time.epoch"}).problems())
 
 
-def test_background_is_a_measurement_and_related_to_the_flux():
-    """Correction 2: TESS SAP_BKG is a measurement of its own, linked from SAP_FLUX."""
-    background = Measurement({
-        "SAP_BKG": "instr.background",
-        "SAP_BKG_ERR": "stat.error;instr.background",
-        "TIME": "time.epoch",
+def test_background_is_an_ancillary_member_of_the_flux():
+    """Proposal 3.2 and 5.3: TESS SAP_BKG and its error are ancillary members of SAP."""
+    sap = Measurement({
+        "SAP_FLUX": "phot.flux", "SAP_FLUX_ERR": "stat.error;phot.flux", "TIME": "time.epoch",
+        "SAP_BKG": "instr.background", "SAP_BKG_ERR": "stat.error;instr.background",
     })
-    sap = Measurement({"SAP_FLUX": "phot.flux", "SAP_FLUX_ERR": "stat.error;phot.flux",
-                       "TIME": "time.epoch"}, related=(background,))
-    assert background.problems() == [] and sap.problems() == []
-    assert background.values() == ["SAP_BKG"]
-    assert background.value_of("SAP_BKG_ERR") == "SAP_BKG"
-    assert sap.related[0] is background
+    assert sap.problems() == []
+    assert sap.values() == ["SAP_FLUX"]
+    assert sap.columns(ANCILLARY) == ["SAP_BKG"]
+    assert sap.owner_of("SAP_BKG_ERR") == "SAP_BKG"
+    assert sap.owner_of("SAP_FLUX_ERR") == "SAP_FLUX"
+
+
+def test_error_of_two_ancillaries_of_one_kind_is_ambiguous():
+    """Proposal, open issue 7: reported, not resolved."""
+    m = Measurement({
+        "flux": "phot.flux", "t": "time.epoch",
+        "bkg_local": "instr.background", "bkg_global": "instr.background",
+        "bkg_err": "stat.error;instr.background",
+    })
+    assert m.owners_of("bkg_err") == ["bkg_local", "bkg_global"]
+    assert m.owner_of("bkg_err") is None
+    assert "ambiguous" in " ".join(m.problems())
 
 
 def test_one_error_of_each_role_per_value():
@@ -68,6 +80,7 @@ def test_one_error_of_each_role_per_value():
         "err_a": "stat.error;phot.flux",
         "err_b": "stat.error;phot.flux",
         "sys": "stat.error.sys;phot.flux",
+        "t": "time.epoch",
     })
     assert len(m.problems()) == 1
     assert "two members of the same role" in m.problems()[0]
@@ -90,13 +103,15 @@ def _gaia_like():
     def pogson(ref, identifier):
         return PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1", zp_mag=ref, identifier=identifier))
 
-    linear = PhotDM(photcal=PhotCal(identifier="G_linear", zero_point=LinearFluxZeroPoint(
+    # Identifiers in PhotDM's suggested syntax, which is not an XML ID (made up for the test).
+    linear = PhotDM(photcal=PhotCal(identifier="GAIA/GAIA4.G/Jy", zero_point=LinearFluxZeroPoint(
         zp_flux=3328.164, zp_flux_unit="Jy", zp_mag=1.77615e10, zp_mag_unit="electron.s-1")))
-    calibrations = {"g_flux": [pogson(25.6237, "G_pogson_v3.4"), pogson(25.6273, "G_pogson_v3.5"), linear]}
-    background = Measurement({"bkg": "instr.background", "g_obs_time": "time.epoch"})
+    calibrations = {"g_flux": [pogson(25.6237, "GAIA/GAIA4.G/Vega/v3.4"),
+                               pogson(25.6273, "GAIA/GAIA4.G/Vega/v3.5"), linear]}
     flux = Measurement({"g_flux": "phot.flux", "g_flux_error": "stat.error;phot.flux",
-                        "g_obs_time": "time.epoch", "rejected": "meta.code.qual"}, related=(background,))
-    return table, calibrations, [flux, background]
+                        "g_obs_time": "time.epoch", "rejected": "meta.code.qual",
+                        "bkg": "instr.background"})
+    return table, calibrations, [flux]
 
 
 def _written(table, calibrations, measurements) -> str:
@@ -111,17 +126,22 @@ def _written(table, calibrations, measurements) -> str:
 
 
 def test_writer_writes_measure_groups_and_several_calibrations():
-    """Proposal 3.2 and 3.3, correction 2: values only in PHOTCAL, roles on FIELDrefs, related."""
+    """Proposal 3.2 and 3.3: values only in PHOTCAL, photCalIdentifier, roles on FIELDrefs."""
     import re
 
     text = _written(*_gaia_like())
     photcal = re.findall(r'<GROUP ID="([^"]+)" name="PHOTCAL".*?</GROUP>', text, re.S)
-    assert photcal == ["G_pogson_v3.4", "G_pogson_v3.5", "G_linear"]
-    assert "g_flux_error" not in "".join(re.findall(r'name="PHOTCAL".*?</GROUP>', text, re.S))
+    assert photcal == ["photcal_GAIA_GAIA4.G_Vega_v3.4", "photcal_GAIA_GAIA4.G_Vega_v3.5",
+                       "photcal_GAIA_GAIA4.G_Jy"]
+    groups = "".join(re.findall(r'name="PHOTCAL".*?</GROUP>', text, re.S))
+    assert "g_flux_error" not in groups and '"bkg"' not in groups
+    assert ('<PARAM arraysize="*" datatype="char" name="photCalIdentifier" ucd="meta.id" '
+            'utype="photDM:PhotCal.identifier" value="GAIA/GAIA4.G/Vega/v3.5"/>') in groups
     measure = re.search(r'<GROUP ID="measure_g_flux" name="measure">.*?</GROUP>', text, re.S).group(0)
     assert '<FIELDref ref="g_flux_error" ucd="stat.error;phot.flux"/>' in measure
     assert '<FIELDref ref="rejected" ucd="meta.code.qual"/>' in measure
-    assert '<GROUP name="related" ref="measure_bkg"/>' in measure
+    assert '<FIELDref ref="bkg" ucd="instr.background"/>' in measure
+    assert 'name="related"' not in text
     assert 'ucd="meta.code.status"' in text  # the FIELD keeps its own UCD
     assert not re.search(r'<FIELD [^>]*ref="(G_|photcal|measure)', text)
 
@@ -132,11 +152,13 @@ def test_writer_refuses_what_it_cannot_write():
     table, calibrations, measurements = _gaia_like()
     for photdm in calibrations["g_flux"]:
         photdm.photcal.identifier = None
-    with pytest.raises(ValueError, match="several calibrations"):
+    with pytest.raises(ValueError, match="3 calibrations: each needs its own"):
         _written(table, calibrations, measurements)
     table, calibrations, measurements = _gaia_like()
-    flux_only = Measurement(dict(measurements[0].members))  # no background measurement
+    calibrations["g_flux"][1].photcal.identifier = calibrations["g_flux"][0].photcal.identifier
+    with pytest.raises(ValueError, match="each needs its own"):
+        _written(table, calibrations, measurements)
+    table, calibrations, measurements = _gaia_like()
+    # An ancillary member is not a value; a PHOTCAL group calibrates values (proposal 3.3).
     with pytest.raises(ValueError, match="value of no measurement"):
-        _written(table, {**calibrations, "bkg": [calibrations["g_flux"][0]]}, [flux_only])
-    with pytest.raises(ValueError, match="not among the measurements written"):
-        _written(table, calibrations, measurements[:1])
+        _written(table, {**calibrations, "bkg": [calibrations["g_flux"][0]]}, measurements)

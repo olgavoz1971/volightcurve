@@ -1,9 +1,8 @@
 """One measurement of a light curve: a value and the columns that belong to it.
 
-Follows our annotation proposal, section 3.2 (the ``measure`` GROUP), not an IVOA
-standard, with our correction 2 (``docs/proposal_corrections.md``): a measurement is any
-quantity given over time, and may link to related measurements. The rules and their
-sources are in ``docs/conventions.md``, section 5.
+Follows our annotation proposal (``lightcurve-annotation``, commit ``8d67746``),
+section 3.2 (the ``measure`` GROUP), not an IVOA standard. The rules and their sources
+are in ``docs/conventions.md``, section 5.
 
 The role of a member comes from its role UCD, the UCD written on the ``FIELDref``
 of the ``measure`` GROUP. It may differ from the UCD of the column itself. UCDs are
@@ -17,15 +16,15 @@ from dataclasses import dataclass, field
 # Roles of the members of a measurement (proposal, section 3.2, table of roles).
 FLUX = "flux"  # value, phot.flux...
 MAG = "mag"  # value, phot.mag...
-VALUE = "value"  # value of any other quantity (instr.background, obs.airMass, ...)
 ERROR = "error"  # statistical error, stat.error;...
 SYS_ERROR = "sys_error"  # systematic error, stat.error.sys;...
 SNR = "snr"  # signal-to-noise ratio, stat.snr;...
 TIME = "time"  # time.epoch, time.start, time.end
 FLAG = "flag"  # quality flag, meta.code.qual
+ANCILLARY = "ancillary"  # any other UCD: instr.background, obs.airMass, ... (not a value)
 
-VALUE_ROLES = (FLUX, MAG, VALUE)
-# Roles that belong to one value, found by the second word of their UCD.
+VALUE_ROLES = (FLUX, MAG)
+# Roles that belong to another member, found by the second word of their UCD.
 OF_VALUE_ROLES = (ERROR, SYS_ERROR, SNR)
 
 _TIME_WORDS = ("time.epoch", "time.start", "time.end")
@@ -48,8 +47,8 @@ def role_of_ucd(ucd: str) -> str | None:
 
     Returns:
         str or None: ``FLUX``, ``MAG``, ``ERROR``, ``SYS_ERROR``, ``SNR``, ``TIME``,
-            ``FLAG``, or ``VALUE`` for any other quantity (correction 2); ``None`` only
-            for an empty UCD.
+            ``FLAG``, or ``ANCILLARY`` for any other UCD (proposal 3.2, "ancillary
+            quantity"); ``None`` only for an empty UCD.
     """
     words = _words(ucd)
     if not words:
@@ -69,28 +68,23 @@ def role_of_ucd(ucd: str) -> str | None:
         return TIME
     if first == "meta.code.qual":
         return FLAG
-    return VALUE
+    return ANCILLARY
 
 
-@dataclass(frozen=True, eq=False)  # one measurement is one object; related by identity
+@dataclass(frozen=True, eq=False)  # one measurement is one object
 class Measurement:
     """One measurement: its value (as a flux, a magnitude or both) and its columns.
 
     Attributes:
         members (dict[str, str]): Column name to its role UCD, in the order given.
         description (str or None): Free text, written as the GROUP's ``DESCRIPTION``.
-        related (tuple[Measurement, ...]): Measurements that describe the conditions of
-            this one (a background, an airmass), written as nested
-            ``GROUP name="related"`` (correction 2). What they are is said by the UCD of
-            their value.
     """
 
     members: dict[str, str] = field(default_factory=dict)
     description: str | None = None
-    related: tuple = ()
 
     def values(self) -> list[str]:
-        """Lists the value members: a flux, a magnitude, or another quantity."""
+        """Lists the value members: a flux, a magnitude, or both."""
         return [name for name, ucd in self.members.items() if role_of_ucd(ucd) in VALUE_ROLES]
 
     def role(self, column: str) -> str | None:
@@ -105,35 +99,47 @@ class Measurement:
         """Lists the members with one role, in the order given."""
         return [name for name, ucd in self.members.items() if role_of_ucd(ucd) == role]
 
-    def value_of(self, column: str) -> str | None:
-        """Gives the value member an error, systematic error or ratio belongs to.
+    def owners_of(self, column: str) -> list[str]:
+        """Lists the members an error, systematic error or ratio may belong to.
 
-        The value is the member whose role UCD begins with the second word of the
-        member's role UCD (``stat.error;phot.flux`` belongs to the ``phot.flux...``
-        value).
+        Proposal 3.2: "An error belongs to the member whose UCD begins with the second
+        word of the error's UCD" (``stat.error;phot.flux`` to the ``phot.flux...``
+        member, ``stat.error;instr.background`` to the ``instr.background`` member).
+        Errors, systematic errors and ratios are never owners.
 
         Returns:
-            str or None: The value column; ``None`` when no value matches, or when
-                ``column`` is not an error, systematic error or ratio.
+            list[str]: The matching members; empty when none matches, or when ``column``
+                is not an error, systematic error or ratio. More than one means the
+                pairing is ambiguous (proposal, open issue 7).
         """
         if self.role(column) not in OF_VALUE_ROLES:
-            return None
+            return []
         words = _words(self.members[column])
         if len(words) < 2:
-            return None
-        for name in self.values():
-            if _begins_with(_words(self.members[name])[0], words[1]):
-                return name
-        return None
+            return []
+        return [
+            name
+            for name, ucd in self.members.items()
+            if role_of_ucd(ucd) not in OF_VALUE_ROLES and _begins_with(_words(ucd)[0], words[1])
+        ]
+
+    def owner_of(self, column: str) -> str | None:
+        """Gives the one member an error, systematic error or ratio belongs to.
+
+        Returns:
+            str or None: The member; ``None`` when there is none or more than one
+                (``owners_of`` tells which).
+        """
+        owners = self.owners_of(column)
+        return owners[0] if len(owners) == 1 else None
 
     def problems(self) -> list[str]:
         """Lists what breaks the rules of a measurement. Never raises.
 
-        Rules (proposal, section 3.2, with correction 2): one value, which may be given
-        both as a flux and as a magnitude; every member has a role UCD; every error,
-        systematic error and ratio belongs to a value, and each value has at most one
-        of each; at most one time is marked ``meta.main``; every related measurement is
-        a ``Measurement`` other than this one.
+        Rules (proposal, section 3.2): one value, which may be given both as a flux and
+        as a magnitude; every member has a role UCD; at least one time member, and at
+        most one time marked ``meta.main``; every error, systematic error and ratio
+        belongs to exactly one member, and each member has at most one of each.
 
         Returns:
             list[str]: One sentence per problem; empty when the measurement is valid.
@@ -147,29 +153,35 @@ class Measurement:
         values = self.values()
         fluxes, mags = self.columns(FLUX), self.columns(MAG)
         if not values:
-            problems.append("The measurement has no value.")
+            problems.append("The measurement has no value (a phot.flux... or phot.mag... member).")
         elif len(values) > 1 and not (len(values) == 2 and len(fluxes) == 1 and len(mags) == 1):
             problems.append(
                 f"The measurement has more than one value: {values}. Only a flux and a "
                 "magnitude may be one value given twice."
             )
-        for other in self.related:
-            if not isinstance(other, Measurement) or other is self:
-                problems.append(f"A related measurement must be another Measurement, got {other!r}.")
+        if not self.columns(TIME):
+            problems.append("The measurement has no time member (time.epoch, time.start or time.end).")
         taken: dict[tuple[str, str], str] = {}
         for role in OF_VALUE_ROLES:
             for name in self.columns(role):
-                value = self.value_of(name)
-                if value is None:
+                owners = self.owners_of(name)
+                if len(owners) > 1:
                     problems.append(
-                        f"Member {name!r} (role UCD {self.members[name]!r}) belongs to no "
-                        "value of the measurement: the second word of its UCD must begin "
-                        "the UCD of a value."
+                        f"Member {name!r} (role UCD {self.members[name]!r}) may belong to "
+                        f"several members: {owners}; the pairing is ambiguous."
                     )
                     continue
+                if not owners:
+                    problems.append(
+                        f"Member {name!r} (role UCD {self.members[name]!r}) belongs to no "
+                        "member of the measurement: the second word of its UCD must begin "
+                        "the UCD of another member."
+                    )
+                    continue
+                value = owners[0]
                 if (value, role) in taken:
                     problems.append(
-                        f"Value {value!r} has two members of the same role: "
+                        f"Member {value!r} has two members of the same role: "
                         f"{taken[(value, role)]!r} and {name!r}."
                     )
                 else:
