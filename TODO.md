@@ -5,8 +5,8 @@ Open tickets for volightcurve. Newest first.
 ## Proposed annotation in our issued light curves (opened 2026-12-21)
 
 **Goal.** Issue our light curves with the annotation of the proposal
-`lightcurve-annotation/proposal/light-curve-annotation.md` (commit `7e0cf65`,
-sections 3.2, 3.3 and 3.5), and read it back. The proposal is not an IVOA
+`lightcurve-annotation/proposal/light-curve-annotation.md` (commit `8d67746`,
+sections 3.2, 3.3 and 3.5; first written against `7e0cf65`), and read it back. The proposal is not an IVOA
 standard: every rule taken from it goes into `docs/conventions.md` marked as
 "our proposal", with the proposal section.
 
@@ -22,7 +22,7 @@ What changes in the file:
 
 | # | Rule | Proposal | Today |
 |---|---|---|---|
-| 1 | `GROUP name="measure"`: one measurement; `FIELDref`s with a role UCD (value, errors, SNR, time, quality flag) | 3.2 | no such group; pairing by the photcal group (our convention, `conventions.md` section 3) |
+| 1 | `GROUP name="measure"`: one measurement; `FIELDref`s with a role UCD (value, errors, SNR, time, quality flag, ancillary quantity); at least one time member; an error pairs with any member | 3.2 | no such group; pairing by the photcal group (our convention, `conventions.md` section 3) |
 | 2 | A value column may be in several `PHOTCAL` groups, each listing it by `FIELDref` | 3.3, "Two calibrations for one flux" | one column, one group (`_photcal_group_specs`); the reader reports `several_groups` as a conflict |
 | 3 | `zeroPointFlux` UCD describes the flux: `phot.flux.density` (Jy), `phot.flux` (unit of the column) | 3.3 | `phot.flux;arith.zp` |
 | 4 | `zeroPointType` as a word (`Pogson`, `Asinh`, `LinearFlux`); reader also accepts 0, 1, 2 | 3.3 | not written (ticket "Read and write the zero-point type", postponed; known issue 6) |
@@ -34,7 +34,8 @@ What changes in the file:
 Decided (2026-12-21):
 
 - Only values are members of a `PHOTCAL` group; errors, SNR, times and flags
-  only of the `measure` group (`docs/proposal_corrections.md`, entry 1).
+  only of the `measure` group (`docs/proposal_corrections.md`, entry 1; in the
+  proposal since `4e080fb` as "Writers SHOULD NOT list errors ...").
 - Links: a `PHOTCAL` group lists its values by `FIELDref`; no `FIELD/@ref`
   to a `PHOTCAL` group is written (changed on 2026-12-21, step 2). The reader
   understands both ways, and adds them up.
@@ -82,9 +83,15 @@ Writer (step 2), decided (2026-12-21):
   stops a conversion. Settles the tickets "How to avoid the silent fallback to
   Pogson" and "Read and write the zero-point type". The writer writes both
   PARAMs always, also when they hold the default.
-- C. `PHOTCAL` group ID: from `PhotCal.identifier`, given by the plugin;
-  required when a column has more than one calibration (a client names the
-  group to choose). Otherwise generated as today.
+- C. `PhotCal.identifier`, given by the plugin, is written as
+  `PARAM name="photCalIdentifier"` (`meta.id`, `photDM:PhotCal.identifier`,
+  `datatype="char"`; proposal 3.3). Required when a column has more than one
+  calibration (stricter than the proposal, which requires it only for two
+  groups of the same `zeroPointType`), and different for each calibration of
+  a column. The group `ID` is ours, generated and stable; it is not the
+  identifier, since PhotDM's suggested syntax
+  (`Facility/Subcategory/Band/...`) is not a valid XML ID. (Changed
+  2026-12-22; before, the identifier was the group `ID`.)
 - D. No photometry without a passband: the writer fails when a value has no
   `PHOTCAL` group with a filter identifier or a filter name. A filter name is
   enough. So a `.dat` file without a filter keyword is read but cannot be
@@ -110,8 +117,12 @@ Writer (step 2), decided (2026-12-21):
   column, line 670), and the measurements from the pairs it already guesses
   (`io_contract.md`, sections 4b and 5), marked as guesses.
 
-Progress: step 1a (`Measurement`, commit `8482816`) and step 1b
-(`photdms` -> `calibrations`, `abd6619`) done.
+Progress: step 1a (`Measurement`, commit `8482816`), step 1b
+(`photdms` -> `calibrations`, `abd6619`), step 2a (PHOTCAL PARAMs, `8b5941a`)
+and step 2b (measure groups, `2c87001`) done. Step 2b is reworked for the
+proposal at `8d67746` (2026-12-22): ancillary role instead of a value of any
+quantity, errors paired with any member, no `related` group, at least one
+time member, `photCalIdentifier` as a PARAM (decision C). Next: 2c, 3, 2d, 4.
 
 Where the changes go:
 
@@ -177,19 +188,28 @@ neither break nor extend what the reader does with them now.
 
   | Group | `zeroPointType` | Values | Source |
   |---|---|---|---|
-  | processing, passbands v3.4 (the archive `g_mag` uses it) | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6237 | arXiv:2612.03531 Sect. 2.1 |
-  | official, passbands v3.5 | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6273 | arXiv:2612.05482 Sect. 2 |
-  | flux in Jy | `LinearFlux` | 3328.164 Jy (ESA's zeroPointFlux for G), mR = 10^(0.4 · zero point) | ESA EPOCH_PHOTOMETRY file |
+  | processing, passbands v3.4 (the archive `g_mag` uses it) | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6237 | ESA `zeropt_v3.4.txt` (passbands zip `gaia-dr4-passbands-20261218.zip`); arXiv:2612.03531 Sect. 2.1 |
+  | official, passbands v3.5 | `Pogson` | 1 e-/s, `referenceMagnitude` 25.6273 | ESA `zeropt_v3.5.txt` ("recommended zero points"); arXiv:2612.05482 Sect. 2 |
+  | flux in Jy | `LinearFlux` | open: 3328.164 Jy (ESA's EPOCH_PHOTOMETRY_CCD file) or ESA's c_nu | see (b) |
 
-  BP and RP the same (BP 25.3313 / 25.3373; RP 24.7747 both).
+  BP and RP the same (BP 25.3313 / 25.3373; RP 24.7747 both, and RP also gets
+  its v3.5 group, decided 2026-12-22). Each group carries its own
+  `photCalIdentifier`.
   Today the plugin writes one group with the official 25.6273 and checks the
   archive magnitudes against 25.6237.
 
-  Open: (a) both groups are `Pogson`, so the proposal's choice by
-  `zeroPointType` does not tell them apart; what does a reader use?
-  (b) ESA does not say whether 3328.164 Jy goes with v3.4 or v3.5, so which zero
-  point gives mR? (c) how does a reader learn that `g_mag` was made with the
-  v3.4 group?
+  Settled by the proposal at `8d67746` (UC6, 3.3 "Refined calibrations"):
+  (a) a reader chooses between two `Pogson` groups by `photCalIdentifier`;
+  (c) the magnitude keeps the group it was computed with; that it was made
+  with a given flux group is said in the `DESCRIPTION` or checked on the data.
+  Open: (b) 3328.164 Jy matches neither ESA passband set: c_nu of
+  `zeropt_v3.4.txt` / `zeropt_v3.5.txt` gives 3336.45 / 3336.96 Jy for G = 0
+  (c_nu read as the flux density of 1 e-/s, checked against ESA's ZpAB with
+  AB = -2.5 log10(f_nu, cgs) - 48.60). To decide: keep 3328.164 Jy, or use
+  c_nu as zeroPointFlux with referenceMagnitude 1 e-/s; possibly ask ESA.
+- **TESS SPOC**: `SAP_BKG` and `SAP_BKG_ERR` are ancillary members
+  (`instr.background`, `stat.error;instr.background`) of the SAP measurement
+  only (proposal 5.3).
 
 ## One place for the pairing of columns (opened 2026-12-16)
 
