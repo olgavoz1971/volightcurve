@@ -38,6 +38,7 @@ def test_gavo_timesys_metadata_maps_table_field_and_param_refs():
     assert metadata.default_timesys.timeorigin == pytest.approx(2455197.5)
 
 
+@pytest.mark.note_annotation
 def test_volightcurve_ingest_uses_gavo_timesys_registry():
     """VOLightCurve ingest populates TIMESYS registry via GAVO walkers."""
     volc = VOLightCurve(io.BytesIO(gaia_style_votable()))
@@ -55,6 +56,7 @@ def test_time_offset_roundtrip_helpers():
     assert absolute_jd_to_time_offset(absolute, origin) == pytest.approx(offset)
 
 
+@pytest.mark.note_annotation
 def test_normalise_epoch_inherits_obs_time_timesys_when_unreferenced():
     """Unreferenced epoch PARAM uses the observation column TIMESYS."""
     volc = VOLightCurve(io.BytesIO(gaia_style_votable()))

@@ -166,3 +166,21 @@ def test_writer_refuses_what_it_cannot_write():
     # An ancillary member is not a value; a PHOTCAL group calibrates values (proposal 3.3).
     with pytest.raises(ValueError, match="value of no measurement"):
         _written(table, {**calibrations, "bkg": [calibrations["g_flux"][0]]}, measurements)
+
+
+def test_a_converted_column_joins_the_measurement_of_its_source():
+    """Proposal 3.2: one value as a magnitude and a flux. A second flux of the same
+    magnitude gets its own measurement with the time of its source."""
+    import numpy as np
+    from astropy import units as u
+    from astropy.table import Table
+
+    from volightcurve import assemble_volightcurve
+
+    table = Table({"jd": np.array([2459000.0, 2459001.0]), "mag": np.array([12.1, 12.2]) * u.mag})
+    volc = assemble_volightcurve(table, timeorigin=0.0, filter_name="V", zp_flux=3631.0, zp_flux_unit="Jy", zp_mag=0.0)
+    volc.add_flux_column_from_mag("mag", new_col_name="flux")
+    volc.add_flux_column_from_mag("mag", new_col_name="flux_2")
+    assert [m.values() for m in volc.measurements] == [["mag", "flux"], ["flux_2"]]
+    assert volc.measurements[1].columns("time") == ["jd"]
+    assert all(not m.problems() for m in volc.measurements)

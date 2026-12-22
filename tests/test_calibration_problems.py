@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 import io
 
 from volightcurve import VOLightCurve
@@ -69,6 +71,7 @@ def _problems(raw: bytes) -> dict[str, list[str]]:
     return VOLightCurve(io.BytesIO(raw), strict=True).calibration_problems()
 
 
+@pytest.mark.note_annotation
 def test_usable_links_give_no_problems():
     """Flux and its error linked, units equivalent (mJy against a Jy zero point)."""
     raw = _votable([
@@ -78,6 +81,7 @@ def test_usable_links_give_no_problems():
     assert _problems(raw) == {}
 
 
+@pytest.mark.note_annotation
 def test_unit_not_equivalent_to_zero_point_is_reported():
     raw = _votable([("flux", "phot.flux", "ct/s", True)])
     problems = _problems(raw)
@@ -85,6 +89,7 @@ def test_unit_not_equivalent_to_zero_point_is_reported():
     assert "not equivalent" in problems["flux"][0]
 
 
+@pytest.mark.note_annotation
 def test_error_column_is_judged_with_the_units_of_its_kind():
     """A flux error in mag is not equivalent to a Jy zero point."""
     raw = _votable([
@@ -96,6 +101,7 @@ def test_error_column_is_judged_with_the_units_of_its_kind():
     assert "not equivalent" in problems["flux_error"][0]
 
 
+@pytest.mark.note_annotation
 def test_link_to_a_column_that_is_not_photometry_is_reported():
     raw = _votable([("flux", "phot.flux", "Jy", True), ("n_obs", "meta.number", None, True)])
     problems = _problems(raw)
@@ -104,6 +110,7 @@ def test_link_to_a_column_that_is_not_photometry_is_reported():
     assert "'meta.number'" in problems["n_obs"][0]
 
 
+@pytest.mark.note_annotation
 def test_signal_to_noise_ratio_may_be_in_the_group_but_has_no_unit():
     """Gaia DR4 lists ``g_flux_over_error`` in the PHOTCAL GROUP of ``g_flux``."""
     flux = ("flux", "phot.flux", "Jy", True)
@@ -112,6 +119,7 @@ def test_signal_to_noise_ratio_may_be_in_the_group_but_has_no_unit():
     assert list(problems) == ["snr"] and "has the unit Jy" in problems["snr"][0]
 
 
+@pytest.mark.note_annotation
 def test_link_to_a_missing_column_is_reported():
     raw = _votable([("flux", "phot.flux", "Jy", True)], field_refs=("no_such_column",))
     problems = _problems(raw)
@@ -119,6 +127,7 @@ def test_link_to_a_missing_column_is_reported():
     assert "not in the table" in problems["no_such_column"][0]
 
 
+@pytest.mark.note_annotation
 def test_missing_zero_point_unit_is_reported_missing_magnitude_is_the_default():
     """A missing reference magnitude is the PhotDM default 0 (proposal 3.3), no problem."""
     raw = _votable([("flux", "phot.flux", "Jy", True)], zp_unit=None, with_zp_mag=False)
@@ -127,6 +136,7 @@ def test_missing_zero_point_unit_is_reported_missing_magnitude_is_the_default():
     assert "dimensionless" in text
 
 
+@pytest.mark.note_annotation
 def test_unlinked_photometry_is_not_reported_and_ingest_keeps_everything():
     """An uncalibrated flux column is allowed; a bad link does not stop reading."""
     raw = _votable([("flux", "phot.flux", "ct/s", True), ("flux2", "phot.flux", "Jy", False)])

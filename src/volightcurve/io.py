@@ -526,7 +526,6 @@ def _assign_column_values_preserving_meta(table: Table, name: str, values) -> No
 
 def _votable_kwargs_from_volc(
     volc: VOLightCurve,
-    calibration: dict[str, Any],
     table_data: Table,
     timeorigin: float | None,
 ) -> dict[str, Any]:
@@ -534,7 +533,6 @@ def _votable_kwargs_from_volc(
 
     Args:
         volc (VOLightCurve): Source product.
-        calibration (dict): Keyword map from ``calibration_dict_from_volc``.
         table_data (Table): VO-shaped table (may carry adjusted epoch).
         timeorigin (float or None): TIMESYS time origin for the ``obs_time`` column.
 
@@ -565,9 +563,6 @@ def _votable_kwargs_from_volc(
         kwargs["calibrations"] = volc.calibrations
     if volc.measurements:
         kwargs["measurements"] = volc.measurements
-    filt = calibration.get("FILTER")
-    if filt and not volc.calibrations:
-        kwargs["filter_identifier"] = str(filt)
 
     if envelope.get("refposition"):
         kwargs["refposition"] = str(envelope["refposition"])
@@ -600,23 +595,6 @@ def _votable_kwargs_from_volc(
             kwargs[key] = str(meta[key])
     if meta.get("epoch_converted") is False:
         kwargs["epoch_converted"] = False
-    if not volc.calibrations:
-        if calibration.get("FILTER_NAME"):
-            kwargs["filter_name"] = str(calibration["FILTER_NAME"])
-        if "ZP_FLUX" in calibration:
-            kwargs["zero_point_flux"] = calibration["ZP_FLUX"]
-            kwargs["zero_point_flux_unit"] = calibration.get("ZP_FLUX_UNIT")
-        if "ZP_MAG" in calibration:
-            kwargs["zero_point_ref_mag"] = calibration["ZP_MAG"]
-            kwargs["zero_point_ref_mag_unit"] = calibration.get("ZP_MAG_UNIT", "mag")
-        if "MAG_SYS" in calibration:
-            kwargs["magnitude_system"] = calibration["MAG_SYS"]
-        if "EFFECTIVE_WAVELENGTH" in calibration:
-            kwargs["effective_wavelength"] = calibration["EFFECTIVE_WAVELENGTH"]
-            if calibration.get("EFFECTIVE_WAVELENGTH_UNIT"):
-                kwargs["effective_wavelength_unit"] = calibration[
-                    "EFFECTIVE_WAVELENGTH_UNIT"
-                ]
     if envelope.get("publication_id"):
         kwargs["publication_id"] = str(envelope["publication_id"])
     if envelope.get("coosys_system"):
@@ -626,18 +604,6 @@ def _votable_kwargs_from_volc(
         if envelope.get("coosys_id"):
             kwargs["coosys_id"] = envelope["coosys_id"]
     return kwargs
-
-
-_DEPRECATED_FLAT_PHOTCAL_KWARGS = frozenset(
-    {
-        "filter_identifier",
-        "filter_name",
-        "zero_point_flux",
-        "zero_point_ref_mag",
-        "magnitude_system",
-        "effective_wavelength",
-    }
-)
 
 
 def write_lightcurve(
@@ -681,12 +647,9 @@ def write_lightcurve(
     if codec == "votable":
         table_data, timeorigin = _table_for_votable_codec(volc)
         kwargs = _votable_kwargs_from_volc(
-            volc, calibration, table_data, timeorigin
+            volc, table_data, timeorigin
         )
         kwargs.update({k: v for k, v in votable_kwargs.items() if v is not None})
-        if kwargs.keys() & _DEPRECATED_FLAT_PHOTCAL_KWARGS:
-            kwargs.pop("calibrations", None)
-            kwargs.pop("measurements", None)
         kwargs.setdefault("binary", _votable_binary_flag(format, binary=binary))
         buf = io.BytesIO()
         write_vo_lightcurve(

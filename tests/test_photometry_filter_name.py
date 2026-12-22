@@ -8,7 +8,16 @@ import numpy as np
 from astropy.table import Table
 from fixtures_votable import annotate_vo_roles
 
-from volightcurve import VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared_measurements
+
+from volightcurve import PhotCal, PhotDM, PhotometryFilter, VOLightCurve, write_vo_lightcurve
+
+
+def _bessell_i(zp_flux: float, zp_flux_unit: str | None = None) -> PhotDM:
+    return PhotDM(
+        photcal=PhotCal(zp_flux=zp_flux, zp_flux_unit=zp_flux_unit, zp_mag=0.0),
+        photometry_filter=PhotometryFilter(filter_id="Generic/Bessell.I", name="I"),
+    )
 
 
 def test_votable_photcal_group_writes_filter_name_utype():
@@ -20,16 +29,14 @@ def test_votable_photcal_group_writes_filter_name_utype():
             "flux_error": np.array([0.01, 0.02]),
         }
     )
+    table = annotate_vo_roles(table)
     buf = io.BytesIO()
     write_vo_lightcurve(
         output_stream_or_path=buf,
-        table_data=annotate_vo_roles(table),
+        table_data=table,
         table_name="Filter name test",
-        filter_identifier="Generic/Bessell.I",
-        filter_name="I",
-        zero_point_flux=2415.65,
-        zero_point_flux_unit="Jy",
-        zero_point_ref_mag=0.0,
+        calibrations={"phot": [_bessell_i(2415.65, "Jy")]},
+        measurements=declared_measurements(table),
         binary=False,
     )
     xml = buf.getvalue().decode("utf-8")
@@ -38,7 +45,7 @@ def test_votable_photcal_group_writes_filter_name_utype():
     assert "Generic/Bessell.I" in xml
     assert 'name="filterName"' in xml
     assert 'utype="photDM:PhotometryFilter.name"' in xml
-    # Still inside photcal GROUP context (before FIELDref / after magnitudeSystem)
+    # Inside the PHOTCAL group, before its FIELDref
     assert xml.index('name="filterName"') < xml.index('ref="phot"')
 
 
@@ -51,15 +58,14 @@ def test_votable_photcal_filter_name_roundtrip():
             "flux_error": np.array([0.01]),
         }
     )
+    table = annotate_vo_roles(table)
     buf = io.BytesIO()
     write_vo_lightcurve(
         output_stream_or_path=buf,
-        table_data=annotate_vo_roles(table),
+        table_data=table,
         table_name="Roundtrip",
-        filter_identifier="Generic/Bessell.I",
-        filter_name="I",
-        zero_point_flux=1.0,
-        zero_point_ref_mag=0.0,
+        calibrations={"phot": [_bessell_i(1.0)]},
+        measurements=declared_measurements(table),
         binary=False,
     )
     buf.seek(0)

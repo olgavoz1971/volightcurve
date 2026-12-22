@@ -114,16 +114,9 @@ def _write_bytes(table: Table, **kwargs) -> bytes:
     """
     buffer = io.BytesIO()
     table = annotate_vo_roles(table)
-    if not _FLAT_ARGUMENTS & kwargs.keys():  # the flat route is gone in step 2d, commit 2
-        kwargs = {**kwargs, **declared(table, kwargs.get("calibrations"))}
+    kwargs = {**kwargs, **declared(table, kwargs.get("calibrations"))}
     write_vo_lightcurve(buffer, table, table_name="characterisation", **kwargs)
     return buffer.getvalue()
-
-
-_FLAT_ARGUMENTS = {
-    "filter_identifier", "zero_point_flux", "zero_point_flux_unit", "zero_point_ref_mag",
-    "magnitude_system", "effective_wavelength", "filter_name",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +162,7 @@ def test_keep_zero_points_are_not_written_when_absent():
     assert "referenceMagnitude" not in text and "zeroPointType" not in text
 
 
+@pytest.mark.note_annotation
 def test_keep_one_calibration_group_per_declared_column_is_read():
     """KEEP: several photcal groups are read as one calibration per column."""
     groups = _PHOT_GROUP_TEMPLATE.format(gid="photcal_sap", zp="1.0", col="sap_flux") + (
@@ -419,19 +413,6 @@ def test_written_6_empty_observatory_params_are_not_written():
 # ---------------------------------------------------------------------------
 
 
-def test_limit_writer_emits_one_photcal_group_for_all_photometry_columns():
-    """LIMIT (4): the writer cannot write one calibration per column."""
-    table = Table()
-    table["obs_time"] = np.array([59000.1, 59000.2])
-    table["sap_flux"] = np.array([1.0, 1.1])
-    table["sap_flux"].info.meta = {"ucd": "phot.flux;em.opt"}
-    table["pdcsap_flux"] = np.array([2.0, 2.1])
-    table["pdcsap_flux"].info.meta = {"ucd": "phot.flux;em.opt"}
-    text = _write_bytes(table, zero_point_flux=1.0, zero_point_ref_mag=0.0).decode()
-    assert len(re.findall(r"<GROUP ", text)) == 1
-    assert text.count("<FIELDref") == 2
-
-
 def test_units_dimensionless_is_written_as_one():
     """REWRITTEN (units, step 3): a dimensionless zero point flux is written as ``unit="1"``."""
     from volightcurve.vo_unit_codec import VO_DIMENSIONLESS_WIRE
@@ -465,6 +446,7 @@ def test_units_codec_reads_every_dimensionless_form_as_none():
     assert to_wire("electron.s-1") == "electron.s-1"
 
 
+@pytest.mark.note_annotation
 def test_units_old_empty_unit_attribute_is_read_as_dimensionless():
     """Step 3: files of earlier versions with ``unit=""`` still read as dimensionless."""
     groups = """
@@ -601,12 +583,6 @@ def test_written_calibrations_unlisted_error_column_stays_unlinked():
     assert not re.search(r'name="sap_flux_err"[^>]*ref=', text)
 
 
-def test_written_calibrations_cannot_be_combined_with_the_flat_arguments():
-    """Step 2: the deprecated flat arguments and ``calibrations`` exclude each other."""
-    with pytest.raises(ValueError, match="calibrations"):
-        _write_bytes(_mag_table(), calibrations={}, zero_point_flux=1.0)
-
-
 def test_interpretation_runs_on_a_compliant_votable_and_assigns_ucd_from_a_name():
     """MIXED (3): a VOTable FIELD without a UCD gets one from its name on ingest."""
     payload = _votable(
@@ -650,6 +626,7 @@ def test_photometry_filter_without_arguments_has_no_identifier():
 _PARAMREF_FILE = Path(__file__).parent / "data" / "ogle_dachs_paramref.xml"
 
 
+@pytest.mark.note_annotation
 def test_keep_photcal_group_with_paramref_is_resolved():
     """KEEP (round 6): values given by ``PARAMref`` to table PARAMs are read.
 
@@ -667,6 +644,7 @@ def test_keep_photcal_group_with_paramref_is_resolved():
     assert photdm.filter.spectral_location.to_value(u.m) == pytest.approx(8.020142e-07)
 
 
+@pytest.mark.note_annotation
 def test_keep_paramref_file_time_system_is_read_exactly():
     """KEEP (round 6): the resource-level TIMESYS is read as declared."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name)
@@ -675,6 +653,7 @@ def test_keep_paramref_file_time_system_is_read_exactly():
     assert volc.timesys.timeorigin == pytest.approx(2400000.5)
 
 
+@pytest.mark.note_annotation
 def test_limit_paramref_file_error_column_has_no_calibration():
     """LIMIT (round 6): ``mag_err`` has no link to the group, so it has no entry."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name)
@@ -694,6 +673,7 @@ def test_absent_offset_conversion_without_origin_raises():
     assert time_offset_to_absolute_jd(100.0, 0.0) == pytest.approx(100.0)
 
 
+@pytest.mark.note_annotation
 def test_absent_old_wire_forms_are_read_as_none():
     """Step 1: ``NaN`` and empty PARAMs written by earlier versions read as ``None``."""
     groups = """
@@ -852,6 +832,7 @@ def test_strict_reading_rejects_what_is_not_a_votable():
         read_lightcurve(io.StringIO("1 2\n"), filename="x.dat", strict=True)
 
 
+@pytest.mark.note_annotation
 def test_strict_reading_of_the_paramref_file_keeps_the_declared_calibration():
     """Step 5: a compliant file reads the same in strict mode."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=True)
@@ -947,6 +928,7 @@ def test_described_interpretation_is_one_sentence_per_kind_in_the_description():
     assert "promoted_by_name" not in volc.table.meta
 
 
+@pytest.mark.note_annotation
 def test_described_nothing_interpreted_adds_no_sentence():
     """Step 5b: a compliant VOTable read strictly gets no sentence; read tolerantly, only
     the one saying that the reader built its measurement (it follows the Note, without
@@ -1020,6 +1002,7 @@ def _infos_named(volc, name):
     return [entry["value"] for entry in volc.infos if entry["name"] == name]
 
 
+@pytest.mark.note_annotation
 def test_declared_votable_description_and_infos_are_read_separately():
     """Step 6: the VOTABLE text, the table text and every INFO are kept, none merged."""
     volc = read_lightcurve(_OGLE_FULL, filename=_OGLE_FULL.name)
@@ -1033,6 +1016,7 @@ def test_declared_votable_description_and_infos_are_read_separately():
     assert _infos_named(volc, "publisher")
 
 
+@pytest.mark.note_annotation
 def test_votable_round_trip_keeps_both_descriptions_and_every_info():
     """Step 6: a VOTable written from a VOTable read loses neither description nor INFO."""
     from volightcurve.io import write_lightcurve
@@ -1046,6 +1030,7 @@ def test_votable_round_trip_keeps_both_descriptions_and_every_info():
     assert _infos_named(again, "legal") == _infos_named(volc, "legal")
 
 
+@pytest.mark.note_annotation
 def test_text_formats_carry_no_info_elements():
     """Step 6: ECSV, DAT and CSV stay concise, with no INFO or VOTABLE text."""
     from volightcurve.io import write_lightcurve

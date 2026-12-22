@@ -768,6 +768,8 @@ class VOLightCurve:
 
         Uses the ``PhotCal`` of the column. Nothing is filled in: a missing or unusable
         calibration raises. Ask ``conversion_problems`` first to learn what is missing.
+        The new column gets the same calibration and joins the measurement of the source
+        column (see ``_add_derived_value``).
 
         Args:
             mag_col_name (str): The name of the source magnitude column in the table.
@@ -799,6 +801,7 @@ class VOLightCurve:
         self.table[colname_out] = flux
         self.table[colname_out].info.meta = {'ucd': ucd}
         self.calibrations[colname_out] = [photdm]
+        self._add_derived_value(mag_col_name, colname_out, ucd)
         return colname_out
 
     def add_mag_column_from_flux(self, flux_col_name, new_col_name=None):
@@ -806,6 +809,8 @@ class VOLightCurve:
 
         Uses the ``PhotCal`` of the column. Nothing is filled in: a missing or unusable
         calibration raises. Ask ``conversion_problems`` first to learn what is missing.
+        The new column gets the same calibration and joins the measurement of the source
+        column (see ``_add_derived_value``).
 
         Args:
             flux_col_name (str): The name of the source flux column in the table.
@@ -828,7 +833,40 @@ class VOLightCurve:
         self.table[colname_out] = mag
         self.table[colname_out].info.meta = {'ucd': 'phot.mag'}
         self.calibrations[colname_out] = [photdm]
+        self._add_derived_value(flux_col_name, colname_out, 'phot.mag')
         return colname_out
+
+    def _add_derived_value(self, source: str, column: str, ucd: str) -> None:
+        """Adds a column converted from ``source`` to the measurements.
+
+        The converted column is the same value as ``source``, so it joins the
+        measurement of ``source`` (proposal 3.2: one value, given as a flux and as a
+        magnitude). When that measurement already has a member of the same role, the
+        column gets its own measurement with the time members of ``source``. A source
+        that is the value of no measurement changes nothing. No error is added: the
+        converted column has no error column.
+
+        Args:
+            source (str): The column converted from.
+            column (str): The new column.
+            ucd (str): Role UCD of the new column.
+        """
+        from dataclasses import replace
+
+        from volightcurve.measurement import TIME, role_of_ucd
+
+        role = role_of_ucd(ucd)
+        for index, measurement in enumerate(self.measurements):
+            if source not in measurement.values():
+                continue
+            if not measurement.columns(role):
+                self.measurements[index] = replace(
+                    measurement, members={**measurement.members, column: ucd}
+                )
+            else:
+                times = {name: measurement.members[name] for name in measurement.columns(TIME)}
+                self.measurements.append(Measurement({column: ucd, **times}))
+            return
 
     def derive_mag_error(self, mag_col_name):
         """Derives the uncertainty of a magnitude column from its own calibration group.
@@ -1221,24 +1259,14 @@ class VOLightCurve:
         self,
         output_stream_or_path,
         table_name: str,
-        filter_identifier: str | None = None,
         refposition: str | None = None,
         timescale: str | None = None,
         timeorigin: float | None = None,
         votable_description: str | None = None,
         creator: str | None = None,
-        zero_point_flux: float | None = None,
-        # Internal: ``None`` = dimensionless (wire form is ``VO_DIMENSIONLESS_WIRE``).
-        zero_point_flux_unit: str | None = None,
-        zero_point_ref_mag: float | None = None,
-        zero_point_ref_mag_unit: str = "mag",
-        magnitude_system: str | None = None,
-        effective_wavelength: float | None = None,
-        effective_wavelength_unit: str = "m",
         table_description: str | None = None,
         ra: float | None = None,
         dec: float | None = None,
-        filter_name: str | None = None,
         period: float | None = None,
         epoch: float | None = None,
         binary: bool = True,
@@ -1250,12 +1278,9 @@ class VOLightCurve:
         """Writes this lightcurve to a compliant IVOA VOTable XML file.
 
         Time system, calibration and measurements come from this instance
-        (``timesys``, ``calibrations`` and ``measurements``). ``refposition``, ``timescale`` and ``timeorigin`` override the
-        instance values when given. The flat calibration arguments
-        (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
-        ``effective_wavelength*``, ``filter_name``) are DEPRECATED: when any is given the
-        instance ``calibrations`` are not used. Refer to `write_vo_lightcurve` for detailed
-        argument descriptions.
+        (``timesys``, ``calibrations`` and ``measurements``). ``refposition``, ``timescale``
+        and ``timeorigin`` override the instance values when given. Refer to
+        `write_vo_lightcurve` for detailed argument descriptions.
         """
         if refposition is None:
             refposition = self.timesys.refposition
@@ -1267,42 +1292,20 @@ class VOLightCurve:
             output_stream_or_path=output_stream_or_path,
             table_data=self.table,
             table_name=table_name,
-            filter_identifier=filter_identifier,
             refposition=refposition,
             timescale=timescale,
             timeorigin=timeorigin,
             votable_description=votable_description,
             creator=creator,
-            zero_point_flux=zero_point_flux,
-            zero_point_flux_unit=zero_point_flux_unit,
-            zero_point_ref_mag=zero_point_ref_mag,
-            zero_point_ref_mag_unit=zero_point_ref_mag_unit,
-            magnitude_system=magnitude_system,
-            effective_wavelength=effective_wavelength,
-            effective_wavelength_unit=effective_wavelength_unit,
             table_description=table_description,
             ra=ra,
             dec=dec,
-            filter_name=filter_name,
             period=period,
             epoch=epoch,
             binary=binary,
         )
-        flat_calibration_given = any(
-            value is not None
-            for value in (
-                filter_identifier,
-                zero_point_flux,
-                zero_point_flux_unit,
-                zero_point_ref_mag,
-                magnitude_system,
-                effective_wavelength,
-                filter_name,
-            )
-        )
-        if not flat_calibration_given:
-            write_kwargs["calibrations"] = self.calibrations
-            write_kwargs["measurements"] = self.measurements
+        write_kwargs["calibrations"] = self.calibrations
+        write_kwargs["measurements"] = self.measurements
         if self.coosys is not None:
             write_kwargs.update(
                 coosys_id=self.coosys.coosys_id,
@@ -1404,7 +1407,7 @@ _MOVED_TO_SPLIT_MODULES = {
     "volightcurve.votable_writer": (
         "_unit_text_for_check", "_force_vounits_on_wire",
         "_repair_votable_xml_char_param_ampersands", "_photcal_params_from_photdm",
-        "_photcal_group_specs", "_append_photcal_group", "write_vo_lightcurve",
+        "_append_photcal_group", "write_vo_lightcurve",
     ),
 }
 _MOVED_LOOKUP = {

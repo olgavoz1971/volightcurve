@@ -9,6 +9,8 @@ conversion is asked for.
 
 from __future__ import annotations
 
+import pytest
+
 import io
 import subprocess
 import sys
@@ -95,6 +97,7 @@ def test_vounit_zero_point_converts_in_a_fresh_process():
     assert result.stdout.strip() == "[20.0, 15.0]"
 
 
+@pytest.mark.note_annotation
 def test_vounit_zero_point_text_is_kept_verbatim():
     """The text is kept and written back as read.
 
@@ -108,6 +111,7 @@ def test_vounit_zero_point_text_is_kept_verbatim():
     assert _written_zero_point_unit(volc) == GAIA_FLUX_UNIT
 
 
+@pytest.mark.note_annotation
 def test_equivalent_units_still_convert():
     """mJy zero point, Jy column: equivalent units convert, as before."""
     volc = VOLightCurve(io.BytesIO(_votable(zp_unit="mJy", column_unit="Jy")), strict=True)
@@ -117,6 +121,7 @@ def test_equivalent_units_still_convert():
     assert np.allclose(np.asarray(volc.table[name], float), expected)
 
 
+@pytest.mark.note_annotation
 def test_cds_syntax_before_votable_1_4():
     """A VOTable 1.3 zero point is parsed in the CDS syntax."""
     volc = VOLightCurve(io.BytesIO(_votable(version="1.3", zp_unit="mJy", column_unit="mJy")), strict=True)
@@ -124,6 +129,7 @@ def test_cds_syntax_before_votable_1_4():
     assert volc.conversion_problems("flux") == []
 
 
+@pytest.mark.note_annotation
 def test_text_outside_the_declared_syntax_takes_the_previous_path():
     """``erg/s/cm2`` is not VOUnit; it is read as before (generic syntax), text kept."""
     volc = VOLightCurve(io.BytesIO(_votable(zp_unit="erg/s/cm2", column_unit="erg/s/cm2")), strict=True)
@@ -133,6 +139,7 @@ def test_text_outside_the_declared_syntax_takes_the_previous_path():
     assert _written_zero_point_unit(volc) == "erg/s/cm2"
 
 
+@pytest.mark.note_annotation
 def test_missing_zero_point_unit_is_ingested_and_reported_at_use():
     """No unit on the zero point: the file is read; conversion reports it."""
     volc = VOLightCurve(io.BytesIO(_votable(zp_unit=None)), strict=True)

@@ -119,6 +119,7 @@ def test_other_electron_like_units_are_quoted():
     }
 
 
+@pytest.mark.note_annotation
 def test_reading_corrects_and_reports():
     volc = read_lightcurve(io.BytesIO(_votable()), filename="old.vot")
     assert [c["name"] for c in volc.unit_corrections] == ["zeroPointFlux", "flux"]
@@ -129,12 +130,14 @@ def test_reading_corrects_and_reports():
     assert any("PARAM 'zeroPointFlux' in GROUP 'cal_flux'" in s for s in problems["flux"])
 
 
+@pytest.mark.note_annotation
 def test_a_parameter_outside_a_photcal_group_is_reported_under_its_name():
     extra = '<PARAM name="gain" datatype="double" value="2.0" unit="electron/DN"/>'
     problems = read_lightcurve(io.BytesIO(_votable(extra=extra)), filename="x.vot").calibration_problems()
     assert "PARAM gain" in problems
 
 
+@pytest.mark.note_annotation
 def test_correction_can_be_switched_off():
     volc = VOLightCurve(io.BytesIO(_votable(column_unit=QUOTED_XML, zero_point_unit=QUOTED_XML)),
                         correct_units=False)

@@ -8,6 +8,8 @@ relabelled ``meta.id``: the column lost its UCD and became the label.
 
 from __future__ import annotations
 
+import pytest
+
 import io
 
 from volightcurve import read_lightcurve, write_lightcurve
@@ -51,6 +53,7 @@ def _read(payload: bytes):
     return read_lightcurve(io.BytesIO(payload), format="votable")
 
 
+@pytest.mark.note_annotation
 def test_signal_to_noise_column_keeps_its_ucd_and_is_not_the_label():
     volc = _read(_votable())
     assert _column_ucd(volc.table, "g_flux_over_error") == "stat.snr;phot.flux"
@@ -59,11 +62,13 @@ def test_signal_to_noise_column_keeps_its_ucd_and_is_not_the_label():
     assert "label column" not in (volc.table.meta.get("description") or "")
 
 
+@pytest.mark.note_annotation
 def test_signal_to_noise_column_is_still_used_for_the_magnitude_error():
     column = _read(_votable()).derive_mag_error("g_mag")
     assert "from g_flux_over_error" in column.description
 
 
+@pytest.mark.note_annotation
 def test_any_declared_ucd_is_kept():
     volc = _read(
         _votable(
@@ -77,6 +82,7 @@ def test_any_declared_ucd_is_kept():
     assert _column_ucd(volc.table, "g_flux_over_error") == "stat.snr;phot.flux"
 
 
+@pytest.mark.note_annotation
 def test_a_column_without_ucd_is_guessed_and_marked():
     volc = _read(
         _votable(

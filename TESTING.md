@@ -29,3 +29,10 @@ From this project root (editable install or ``pythonpath`` via ``pyproject.toml`
 ```bash
 pytest -q
 ```
+
+Tests that read files annotated as the IVOA Note does (PHOTCAL links, no
+`measure` group) carry the marker `note_annotation`:
+
+```bash
+pytest -q -m note_annotation
+```

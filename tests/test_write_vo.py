@@ -24,17 +24,24 @@ def test_volightcurve_write():
     t['flux_error'] = np.array([0.01, 0.02, 0.015])
     
     # 2. Test writing to an in-memory stream using the standalone function
+    from volightcurve import PhotCal, PhotDM, PhotometryFilter
+
+    t = annotate_vo_roles(t)
+    photdm = PhotDM(
+        photcal=PhotCal(zp_flux=2632.0, zp_mag=20.44),
+        photometry_filter=PhotometryFilter(
+            filter_id="TESS/TESS.Red", spectral_location=7.45e-7, spectral_location_unit="m"
+        ),
+    )
     buf = io.BytesIO()
     write_vo_lightcurve(
         output_stream_or_path=buf,
-        table_data=annotate_vo_roles(t),
+        table_data=t,
         table_name="Test Sim Source",
-        filter_identifier="TESS/TESS.Red",
+        calibrations={"phot": [photdm]},
+        measurements=declared(t)["measurements"],
         votable_description="Simulated test lightcurve",
         creator="UPJS skvo_veb pipeline",
-        zero_point_flux=2632.0,
-        zero_point_ref_mag=20.44,
-        effective_wavelength=7.45e-7,
         ra=256.698,
         dec=-54.050,
         period=4.39327,
@@ -159,7 +166,7 @@ def test_write_vo_lightcurve_links_time_epoch_to_the_written_timesys():
         output_stream_or_path=buf,
         table_data=t,
         table_name="t",
-        filter_identifier="TESS/TESS.Red",
+        **declared(t),
         refposition="BARYCENTER",
         timescale="TDB",
         timeorigin=2400000.5,

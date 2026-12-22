@@ -90,6 +90,7 @@ def volc():
     return read_lightcurve(io.BytesIO(_votable()), format="votable")
 
 
+@pytest.mark.note_annotation
 def test_the_signal_to_noise_column_comes_first_unchecked(volc):
     """g_flux_over_error is used although it disagrees with g_flux / g_flux_error."""
     column = volc.derive_mag_error("g_mag")
@@ -102,6 +103,7 @@ def test_the_signal_to_noise_column_comes_first_unchecked(volc):
     assert "low signal-to-noise" in column.description
 
 
+@pytest.mark.note_annotation
 def test_flux_error_over_flux_without_a_signal_to_noise_column(volc):
     column = volc.derive_mag_error("rp_mag")
     assert column[0] == pytest.approx(POGSON * 10 / 1000)
@@ -109,28 +111,33 @@ def test_flux_error_over_flux_without_a_signal_to_noise_column(volc):
     assert "rp_flux_error and rp_flux" in column.description
 
 
+@pytest.mark.note_annotation
 def test_stat_snr_must_be_the_first_ucd_word(volc):
     """meta.code;stat.snr is no signal-to-noise column; BP has no other source."""
     with pytest.raises(ValueError, match="no signal-to-noise column"):
         volc.derive_mag_error("bp_mag")
 
 
+@pytest.mark.note_annotation
 def test_a_signal_to_noise_column_with_a_unit_is_refused(volc):
     with pytest.raises(ValueError, match="has the unit mag"):
         volc.derive_mag_error("x_mag")
 
 
+@pytest.mark.note_annotation
 def test_the_table_is_not_changed(volc):
     before = list(volc.table.colnames)
     volc.derive_mag_error("g_mag")
     assert volc.table.colnames == before
 
 
+@pytest.mark.note_annotation
 def test_a_magnitude_without_calibration_group_is_refused(volc):
     with pytest.raises(ValueError, match="no calibration group"):
         volc.derive_mag_error("other_mag")
 
 
+@pytest.mark.note_annotation
 def test_a_flux_column_is_refused(volc):
     with pytest.raises(ValueError, match="is not a magnitude column"):
         volc.derive_mag_error("g_flux")

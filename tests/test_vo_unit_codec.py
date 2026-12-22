@@ -53,15 +53,21 @@ def test_write_vo_dimensionless_zp_uses_empty_unit_attribute():
     t["phot"] = np.array([1.0, 1.1]) * u.dimensionless_unscaled
     t["flux_error"] = np.array([0.01, 0.02]) * u.dimensionless_unscaled
 
+    from declared_measurements import declared_measurements
+    from volightcurve import PhotCal, PhotDM, PhotometryFilter
+
+    t = annotate_vo_roles(t)
+    photdm = PhotDM(
+        photcal=PhotCal(zp_flux=1.0, zp_flux_unit=None, zp_mag=20.0),
+        photometry_filter=PhotometryFilter(filter_id="TESS/TESS.Red"),
+    )
     buf = io.BytesIO()
     write_vo_lightcurve(
         output_stream_or_path=buf,
-        table_data=annotate_vo_roles(t),
+        table_data=t,
         table_name="Unitless ZP test",
-        filter_identifier="TESS/TESS.Red",
-        zero_point_flux=1.0,
-        zero_point_flux_unit=None,
-        zero_point_ref_mag=20.0,
+        calibrations={"phot": [photdm]},
+        measurements=declared_measurements(t),
         binary=False,
     )
     xml = buf.getvalue().decode("utf-8")

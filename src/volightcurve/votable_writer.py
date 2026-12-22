@@ -17,7 +17,7 @@ from volightcurve.vo_unit_codec import (
     to_wire,
 )
 
-from volightcurve.columns import DEFAULT_TIME_EPOCH_UCD, is_measurement_ucd, is_snr_ucd
+from volightcurve.columns import DEFAULT_TIME_EPOCH_UCD
 from volightcurve.model import PhotDM
 
 logger = logging.getLogger(__name__)
@@ -273,72 +273,6 @@ def _photcal_params_from_photdm(photdm) -> dict:
         if photcal.identifier is not None:
             params["photcal_identifier"] = str(photcal.identifier)
     return params
-
-
-def _one_calibration_per_column(calibrations: dict) -> dict:
-    """Checks ``calibrations`` and gives each column its one ``PhotDM``.
-
-    Args:
-        calibrations (dict): Column name to a list of ``PhotDM``.
-
-    Returns:
-        dict: Column name to ``PhotDM``; columns with an empty list are left out.
-
-    Raises:
-        TypeError: When a value is not a list or tuple of ``PhotDM``.
-        ValueError: When a column has more than one calibration (not written yet).
-    """
-    result = {}
-    for column, photdms in calibrations.items():
-        if not isinstance(photdms, (list, tuple)) or not all(isinstance(p, PhotDM) for p in photdms):
-            raise TypeError(
-                f"calibrations[{column!r}] must be a list of PhotDM, got {type(photdms).__name__}."
-            )
-        if len(photdms) > 1:
-            raise ValueError(
-                f"Column {column!r} has {len(photdms)} calibrations; writing several "
-                "calibrations of one column is not implemented yet."
-            )
-        if photdms:
-            result[column] = photdms[0]
-    return result
-
-
-def _photcal_group_specs(
-    photdms: dict, phot_field_ids: list[str], error_field_ids: list[str], snr_field_ids: list[str] = ()
-) -> list:
-    """Groups table columns by the ``PhotDM`` object that describes them.
-
-    Columns mapped to the same object share one group. Photometry columns that are not
-    mapped share one empty calibration. Error and signal-to-noise columns that are not mapped
-    are left out.
-
-    Args:
-        photdms (dict): Column name to ``PhotDM`` (exact names).
-        phot_field_ids (list[str]): Flux and magnitude columns in table order.
-        error_field_ids (list[str]): Flux and magnitude error columns in table order.
-        snr_field_ids (list[str], optional): Signal-to-noise columns in table order.
-
-    Returns:
-        list: ``(group_id, params, columns)`` triples in table order.
-    """
-    groups: dict[int, tuple[object, list[str]]] = {}
-    unmapped: list[str] = []
-    for name in [*phot_field_ids, *error_field_ids, *snr_field_ids]:
-        photdm = photdms.get(name)
-        if photdm is None:
-            if name in phot_field_ids:
-                unmapped.append(name)
-            continue
-        groups.setdefault(id(photdm), (photdm, []))[1].append(name)
-    specs = [
-        (f"photcal_{columns[0]}", _photcal_params_from_photdm(photdm), columns)
-        for photdm, columns in groups.values()
-    ]
-    if unmapped:
-        empty = _photcal_params_from_photdm(PhotDM())
-        specs.append((f"photcal_{unmapped[0]}", empty, unmapped))
-    return specs
 
 
 def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_names: list[str], table) -> list:
@@ -624,23 +558,14 @@ def write_vo_lightcurve(
     output_stream_or_path,
     table_data,
     table_name: str,
-    filter_identifier: str | None = None,
     refposition: str | None = None,
     timescale: str | None = None,
     timeorigin: float | None = None,
     votable_description: str | None = None,
     creator: str | None = None,
-    zero_point_flux: float | None = None,
-    zero_point_flux_unit: str | None = None,
-    zero_point_ref_mag: float | None = None,
-    zero_point_ref_mag_unit: str = "mag",
-    magnitude_system: str | None = None,
-    effective_wavelength: float | None = None,
-    effective_wavelength_unit: str = "m",
     table_description: str | None = None,
     ra: float | None = None,
     dec: float | None = None,
-    filter_name: str | None = None,
     period: float | None = None,
     epoch: float | None = None,
     period_note: str | None = None,
@@ -662,13 +587,11 @@ def write_vo_lightcurve(
 
     Nothing is invented: a value that is not given is not written. The photometric
     calibration comes from ``calibrations`` (column name to a list of ``PhotDM``): one
-    ``GROUP name="PHOTCAL"`` is written per distinct ``PhotDM`` object, listing every
-    column mapped to it (a flux and its error may share one). A ``PhotDM`` with nothing
-    declared still gives a group, without value PARAMs. The flat keyword arguments
-    (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
-    ``effective_wavelength*``, ``filter_name``) are DEPRECATED: they describe one
-    calibration for all photometry columns and are kept for one release. They cannot be
-    combined with ``calibrations``.
+    ``GROUP name="PHOTCAL"`` is written per distinct ``PhotDM`` object, listing the value
+    columns mapped to it; the members of each measurement go to its ``GROUP
+    name="measure"`` (proposal 3.2 and 3.3). Every flux and magnitude column must be the
+    value of a measurement and have a calibration with a filter identifier or a filter
+    name.
 
     Column names are preserved. UCDs already stored on columns are written
     through; this function does not rename fields or drop columns
@@ -684,8 +607,6 @@ def write_vo_lightcurve(
         table_data (astropy.table.Table or pandas.DataFrame or VOLightCurve):
             The source lightcurve containing timing and photometry.
         table_name (str): Value for the `<TABLE name="...">` attribute (Obligatory).
-        filter_identifier (str, optional): DEPRECATED (use ``calibrations``). Value for the
-            ``filterIdentifier`` PARAM. Omitted from the photcal GROUP when absent.
         refposition (str, optional): Time reference position (e.g. 'BARYCENTER',
             'HELIOCENTER'). ``None`` when unknown.
         timescale (str, optional): Time scale. ``None`` when unknown.
@@ -696,24 +617,12 @@ def write_vo_lightcurve(
             is ``None``, the IVOA vocabulary term ``UNKNOWN`` is written for it.
         votable_description (str, optional): High-level global description. Defaults to None.
         creator (str, optional): Pipeline or entity creator name. Defaults to None.
-        zero_point_flux (float, optional): DEPRECATED (use ``calibrations``). Zero point flux value.
-        zero_point_flux_unit (str, optional): DEPRECATED. Internal unit of zeroPointFlux
-            (``None`` = dimensionless; written as ``VO_DIMENSIONLESS_WIRE``).
-        zero_point_ref_mag (float, optional): DEPRECATED. Reference magnitude zero point.
-        zero_point_ref_mag_unit (str, optional): DEPRECATED. Unit of referenceMagnitude.
-        magnitude_system (str, optional): DEPRECATED. Type of magnitude system; not written
-            when ``None``.
-        effective_wavelength (float, optional): DEPRECATED. Effective wavelength value.
-        effective_wavelength_unit (str, optional): DEPRECATED. Unit of effectiveWavelength.
         table_description (str, optional): Table block description. Defaults to None.
         infos (list[dict], optional): INFO elements to write on the RESOURCE, each a dict
             with ``name`` and ``value`` and optionally ``ID``, ``ucd``, ``utype``, ``unit``,
             ``xtype``, ``ref`` and ``content``. Written as given, repeated names included.
         ra (float, optional): RA of target in degrees. Defaults to None.
         dec (float, optional): Dec of target in degrees. Defaults to None.
-        filter_name (str, optional): DEPRECATED (use ``calibrations``). Human-readable filter
-            name written as ``photDM:PhotometryFilter.name`` in the photcal GROUP (and a
-            legacy table PARAM ``filter``). Defaults to None.
         period (float, optional): Variability period in days. Defaults to None.
         epoch (float, optional): Epoch of the ephemeris (phase zero, with ``period``), in
             the time system of the table (``timeorigin`` subtracted). Defaults to None.
@@ -739,21 +648,18 @@ def write_vo_lightcurve(
             ``TIMESYS`` ID, for a time value) and ``description``. Written as given and in
             this order, after the standard PARAMs of this function.
         calibrations (dict, optional): Column name to a list of ``PhotDM``. Columns that
-            share one ``PhotDM`` object share one PHOTCAL GROUP. Photometry columns that
-            are not listed are tied to one shared empty calibration. With
-            ``measurements``, a group lists only value columns, and a column may have
-            several calibrations (proposal 3.3; each then needs its own
-            ``PhotCal.identifier``, written as ``photCalIdentifier``).
-            Without ``measurements`` (old layout, until step 2d of the ticket), errors are
-            listed in the group and a column has at most one calibration.
+            share one ``PhotDM`` object share one PHOTCAL GROUP, which lists only value
+            columns. A column may have several calibrations (proposal 3.3); each then
+            needs its own ``PhotCal.identifier``, written as ``photCalIdentifier``. An
+            error or ratio may be given the calibrations of its value; they are not
+            written. Taken from ``table_data.calibrations`` when omitted.
         measurements (list of Measurement, optional): The measurements, written as
             ``GROUP name="measure"`` (proposal 3.2). Taken from
             ``table_data.measurements`` when omitted.
 
     Raises:
         TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
-        ValueError: When ``calibrations`` is combined with the deprecated flat calibration
-            arguments, or when an entry of ``table_params`` has no ``name`` or ``value`` or
+        ValueError: When the measurements or calibrations break the rules above, or when an entry of ``table_params`` has no ``name`` or ``value`` or
             repeats the name of a PARAM already written.
     """
     import astropy.io.votable as vot
@@ -832,36 +738,13 @@ def write_vo_lightcurve(
         )
         res.coordinate_systems.append(cs)
 
-    flat_given = any(
-        value is not None
-        for value in (
-            filter_identifier,
-            zero_point_flux,
-            zero_point_ref_mag,
-            magnitude_system,
-            effective_wavelength,
-            filter_name,
-        )
-    )
-    if calibrations is not None and flat_given:
-        raise ValueError(
-            "calibrations cannot be combined with the deprecated flat calibration arguments."
-        )
-    if calibrations is None and not flat_given and hasattr(table_data, "calibrations"):
+    if calibrations is None and hasattr(table_data, "calibrations"):
         calibrations = table_data.calibrations
     if measurements is None:
         measurements = getattr(table_data, "measurements", None)
     measurements = list(measurements or [])
-    if measurements and flat_given:
-        raise ValueError("measurements need calibrations=, not the deprecated flat calibration arguments.")
-    photdms = None
-    if calibrations is not None and not measurements:
-        photdms = _one_calibration_per_column(calibrations)
 
     # Preserve column UCDs. Link TIME-role fields to the TIMESYS we just wrote.
-    phot_field_ids: list[str] = []
-    error_field_ids: list[str] = []
-    snr_field_ids: list[str] = []
     time_field_ids: list[str] = []
     for f in tab.fields:
         f.ID = f.name
@@ -876,13 +759,6 @@ def write_vo_lightcurve(
                 f.ref = timesys_id
         elif ucd:
             f.ucd = ucd
-        if ucd and ("phot.mag" in ucd or "phot.flux" in ucd) and is_measurement_ucd(ucd):
-            if "stat.error" in ucd:
-                error_field_ids.append(f.name)
-            else:
-                phot_field_ids.append(f.name)
-        elif is_snr_ucd(ucd):
-            snr_field_ids.append(f.name)
 
     if not time_field_ids:
         raise ValueError(
@@ -891,50 +767,16 @@ def write_vo_lightcurve(
             "or assign the UCDs first."
         )
 
-    if not flat_given:
-        group_specs = _proposed_photcal_group_specs(
-            calibrations or {}, measurements, [f.name for f in tab.fields], t_out
-        )
-        legacy_filter_name = next(
-            (params["filter_name"] for _, params, _ in group_specs if params["filter_name"]),
-            None,
-        )
-    elif photdms is None:
-        # Deprecated flat route: one calibration for every photometry column.
-        flat_params = {
-            "filter_identifier": filter_identifier,
-            "filter_name": filter_name,
-            "zero_point_flux": zero_point_flux,
-            "zero_point_flux_unit": zero_point_flux_unit,
-            "zero_point_ref_mag": zero_point_ref_mag,
-            "zero_point_ref_mag_unit": zero_point_ref_mag_unit,
-            "magnitude_system": magnitude_system,
-            "effective_wavelength": effective_wavelength,
-            "effective_wavelength_unit": effective_wavelength_unit,
-            "description": None,
-            # A flat calibration is Pogson; its reference takes the PhotDM default.
-            "zero_point_type": "Pogson",
-            "reference_is_default": zero_point_ref_mag is None,
-            "softening_parameter": None,
-        }
-        if zero_point_ref_mag is None:
-            flat_params["zero_point_ref_mag"] = 0.0
-        group_specs = []
-        shared_columns = phot_field_ids + error_field_ids
-        if shared_columns:
-            group_specs.append((f"photcal_{shared_columns[0]}", flat_params, shared_columns))
-        legacy_filter_name = filter_name
-    else:
-        group_specs = _photcal_group_specs(photdms, phot_field_ids, error_field_ids, snr_field_ids)
-        legacy_filter_name = next(
-            (params["filter_name"] for _, params, _ in group_specs if params["filter_name"]),
-            None,
-        )
-
+    group_specs = _proposed_photcal_group_specs(
+        calibrations or {}, measurements, [f.name for f in tab.fields], t_out
+    )
+    legacy_filter_name = next(
+        (params["filter_name"] for _, params, _ in group_specs if params["filter_name"]),
+        None,
+    )
     for group_id, params, columns in group_specs:
         _append_photcal_group(vot_file, res, tab, group_id, params, columns)
-    if not flat_given:
-        _append_measure_groups(vot_file, res, tab, measurements)
+    _append_measure_groups(vot_file, res, tab, measurements)
 
     # Table-level optional metadata PARAMs
     if ra is not None:

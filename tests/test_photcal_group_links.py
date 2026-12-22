@@ -130,6 +130,7 @@ def _filter_of(volc: VOLightCurve, column: str) -> str:
     return volc.calibration_of(column).photcal.photometry_filter.filter_id
 
 
+@pytest.mark.note_annotation
 def test_gaia_photcal_groups_link_every_listed_column():
     """Gaia DR4 shape: each band's PHOTCAL GROUP reaches all five of its columns."""
     volc = _read(_gaia_transit_votable())
@@ -141,6 +142,7 @@ def test_gaia_photcal_groups_link_every_listed_column():
     assert len(volc.calibrations) == 15
 
 
+@pytest.mark.note_annotation
 def test_gaia_file_is_checked_as_declared():
     """Read as declared: Jy against electron/s, extra links. No reference magnitude: 0."""
     problems = _read(_gaia_transit_votable()).calibration_problems()
@@ -150,6 +152,7 @@ def test_gaia_file_is_checked_as_declared():
         assert any("not a flux or magnitude" in text for text in problems[f"{prefix}_obs_time"])
 
 
+@pytest.mark.note_annotation
 def test_group_name_is_recognised_in_any_case():
     for name in ("photcal", "PHOTCAL", "PhotCal"):
         volc = _read(_votable([("cal", name, "F/A.x", ["m"])], [("m", "m", None)]))
@@ -161,12 +164,14 @@ def test_other_group_names_are_not_photcal():
     assert volc.calibrations == {}
 
 
+@pytest.mark.note_annotation
 def test_column_side_ref_links_an_unlisted_column():
     """The Note's form: FIELD ref to the GROUP ID, no FIELDref."""
     volc = _read(_votable([("cal", "PHOTCAL", "F/A.x", [])], [("m", "m", "cal"), ("e", "e", "cal")]))
     assert _filter_of(volc, "m") == _filter_of(volc, "e") == "F/A.x"
 
 
+@pytest.mark.note_annotation
 def test_both_sides_naming_the_same_group_is_no_conflict():
     """This package's own form: FIELDref in the GROUP and FIELD ref to it."""
     raw = _votable([("cal", "photcal", "F/A.x", ["m", "e"])], [("m", "m", "cal"), ("e", "e", "cal")])
@@ -175,6 +180,7 @@ def test_both_sides_naming_the_same_group_is_no_conflict():
     assert volc.calibration_problems() == {}
 
 
+@pytest.mark.note_annotation
 def test_two_groups_listing_one_column_both_calibrate_it():
     """Proposal 3.3: a column may have several calibrations; no problem is reported."""
     raw = _votable(
@@ -187,6 +193,7 @@ def test_two_groups_listing_one_column_both_calibrate_it():
     assert not any("several" in text for texts in volc.calibration_problems().values() for text in texts)
 
 
+@pytest.mark.note_annotation
 def test_a_disagreeing_ref_adds_its_group():
     """Proposal 3.2: the FIELDref and the FIELD ref "add up"; no problem is reported."""
     raw = _votable(
@@ -200,6 +207,7 @@ def test_a_disagreeing_ref_adds_its_group():
 
 @pytest.mark.parametrize("field_id, name", [("col1", "mag_g"), ("G_MAG", "G_MAG"), ("x1", "G MAG")])
 @pytest.mark.parametrize("by_fieldref", [True, False])
+@pytest.mark.note_annotation
 def test_the_link_is_stored_under_the_column_of_the_table(field_id, name, by_fieldref):
     """Astropy names the column by the FIELD ID; the link has that name, in the same case."""
     group = ("cal", "photcal", "F/A.x", [field_id] if by_fieldref else [])
@@ -209,6 +217,7 @@ def test_the_link_is_stored_under_the_column_of_the_table(field_id, name, by_fie
     assert _filter_of(volc, field_id) == "F/A.x"
 
 
+@pytest.mark.note_annotation
 def test_names_that_differ_only_in_case_keep_their_own_group():
     volc = _read(_votable(
         [("a", "photcal", "F/A.x", ["MAG"]), ("b", "photcal", "F/B.x", ["mag"])],
@@ -217,6 +226,7 @@ def test_names_that_differ_only_in_case_keep_their_own_group():
     assert (_filter_of(volc, "MAG"), _filter_of(volc, "mag")) == ("F/A.x", "F/B.x")
 
 
+@pytest.mark.note_annotation
 def test_columns_of_another_table_get_no_link():
     """Two tables with a column ``mag`` each: only the group of the table in use counts."""
     groups = [("a", "photcal", "F/A.x", ["mag_a"]), ("b", "photcal", "F/B.x", ["mag_b"])]

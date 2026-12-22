@@ -38,3 +38,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+markers = [
+    "note_annotation: reads a file annotated as the Note does (PHOTCAL links, no measure group)",
+]
