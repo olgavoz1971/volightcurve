@@ -213,6 +213,59 @@ def crowded_groups(volc: "VOLightCurve") -> dict[str, str]:
     return findings
 
 
+def measurements_from_links(volc: "VOLightCurve", how: str) -> tuple[list, list[str]]:
+    """Builds one measurement per flux or magnitude column from today's pairing.
+
+    For light curves read without ``measure`` groups (ticket "Proposed annotation",
+    decisions A and H). Each value column gets its error (``error_link``) and its time
+    (``time_link``), each only when the link is ``SAME_GROUP`` or ``ONLY_ONE``. A flux
+    and a magnitude column are never joined into one measurement: nothing says they
+    are one value. The role UCDs are the column UCDs. An ambiguous error is left out;
+    a value without a time gets no measurement (proposal 3.2: a time is required). The
+    measurements are guesses: each says so in its ``description``.
+
+    Args:
+        volc (VOLightCurve): The light curve.
+        how (str): How the pairing was found, for the description (e.g. "from column
+            names and the table's layout").
+
+    Returns:
+        tuple: ``(measurements, sentences)``: the ``Measurement`` objects, and one
+            phrase per value column, for ``add_interpretation_note``.
+    """
+    from volightcurve.measurement import Measurement
+
+    def ucd_of(name):
+        meta = getattr(volc.table[name].info, "meta", None) or {}
+        return str(meta.get("ucd") or "")
+
+    measurements, sentences = [], []
+    for value in [n for n in volc.table.colnames if n in get_flux_colnames(volc.table) + get_mag_colnames(volc.table)]:
+        members = {value: ucd_of(value)}
+        time = time_link(volc, value)
+        if time.how not in (SAME_GROUP, ONLY_ONE):
+            sentences.append(f"no measurement for column {value} ({time.reason.rstrip('.')})")
+            continue
+        error = error_link(volc, value)
+        if error.how in (SAME_GROUP, ONLY_ONE):
+            members[error.column] = ucd_of(error.column)
+        members[time.column] = ucd_of(time.column)
+        measurement = Measurement(
+            members,
+            description=f"Built by the reader {how}: {', '.join(members)}.",
+        )
+        problems = measurement.problems()
+        if problems:
+            sentences.append(f"no measurement for column {value} ({' '.join(problems).rstrip('.')})")
+            continue
+        measurements.append(measurement)
+        sentence = f"measurement of {value} built with {', '.join(members)}"
+        if error.how == AMBIGUOUS:
+            sentence += f", without an error ({error.reason.rstrip('.')})"
+        sentences.append(sentence)
+    return measurements, sentences
+
+
 def _require_column(volc: "VOLightCurve", column: str) -> None:
     """Raises ``KeyError`` when the table has no such column."""
     if column not in volc.table.colnames:

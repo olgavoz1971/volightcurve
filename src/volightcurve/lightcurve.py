@@ -690,8 +690,11 @@ class VOLightCurve:
                     f"FIELD ref points to PhotCal GROUP {conflict['ref']!r} (not used)."
                 )
             findings.setdefault(column, []).append(message)
-        for column, message in crowded_groups(self).items():
-            findings.setdefault(column, []).append(message)
+        # Old-style pairing only: with measurements, the pairing is theirs, and one
+        # photcal group may calibrate several values (ticket "Proposed annotation").
+        if not self.measurements:
+            for column, message in crowded_groups(self).items():
+                findings.setdefault(column, []).append(message)
         corrections = getattr(self, "unit_corrections", None) or []
         if corrections:
             from volightcurve.unit_correction import unit_correction_sentence
@@ -1244,8 +1247,8 @@ class VOLightCurve:
     ):
         """Writes this lightcurve to a compliant IVOA VOTable XML file.
 
-        Time system and calibration come from this instance (``timesys`` and
-        ``calibrations``). ``refposition``, ``timescale`` and ``timeorigin`` override the
+        Time system, calibration and measurements come from this instance
+        (``timesys``, ``calibrations`` and ``measurements``). ``refposition``, ``timescale`` and ``timeorigin`` override the
         instance values when given. The flat calibration arguments
         (``filter_identifier``, ``zero_point_*``, ``magnitude_system``,
         ``effective_wavelength*``, ``filter_name``) are DEPRECATED: when any is given the
@@ -1297,6 +1300,7 @@ class VOLightCurve:
         )
         if not flat_calibration_given:
             write_kwargs["calibrations"] = self.calibrations
+            write_kwargs["measurements"] = self.measurements
         if self.coosys is not None:
             write_kwargs.update(
                 coosys_id=self.coosys.coosys_id,

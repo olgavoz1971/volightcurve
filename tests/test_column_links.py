@@ -27,6 +27,7 @@ def _volc(columns: dict[str, str], groups: list[list[str]] = ()) -> VOLightCurve
     )
     volc = VOLightCurve.from_table(table)
     volc.calibrations = {}  # only the groups of the test
+    volc.measurements = []  # old-style pairing: by the groups, not by measurements
     for names in groups:
         photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
         volc.calibrations.update({name: [photdm] for name in names})

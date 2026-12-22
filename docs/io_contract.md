@@ -184,6 +184,10 @@ When several columns share one role, see §8 (``mag-1``, ``mag-2``, …).
    the only error and ``phot`` the only photometry: see ``conventions.md``, section 4.
 6. An error with a bare name (``err``, ``error``, ``sigma``, ...) gets the domain of the
    photometry column, under the same condition.
+7. All flux and magnitude columns share one calibration built from the file's keywords,
+   and each gets a measurement from the pairing (``conventions.md``, rules 5.8 and 5.8a).
+   A VOTable written from it has one ``PHOTCAL`` group and one ``measure`` group per
+   value.
 
 ## 6. Time-origin contract
 

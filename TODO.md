@@ -122,7 +122,10 @@ Progress: step 1a (`Measurement`, commit `8482816`), step 1b
 and step 2b (measure groups, `2c87001`) done. Step 2b is reworked for the
 proposal at `8d67746` (2026-12-22): ancillary role instead of a value of any
 quantity, errors paired with any member, no `related` group, at least one
-time member, `photCalIdentifier` as a PARAM (decision C). Next: 2c, 3, 2d, 4.
+time member, `photCalIdentifier` as a PARAM (decision C). Step 2c (the
+non-VOTable reading: one shared calibration, measurements from the pairing;
+`write_votable` passes the measurements; `crowded_groups` only without
+measurements) done. Next: 3, 2d, 4.
 
 Where the changes go:
 

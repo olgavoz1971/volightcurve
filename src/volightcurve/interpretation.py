@@ -644,11 +644,11 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     spectral_location = calibration.get(KEY_EFFECTIVE_WAVELENGTH)
     spectral_unit = calibration.get(KEY_EFFECTIVE_WAVELENGTH_UNIT)
 
-    for colname in volc.get_flux_colnames() + volc.get_mag_colnames():
-        photdm = volc.calibration_of(colname)
-        heur_filter_name = heur_filter_label
-        if KEY_FILTER_NAME in calibration:
-            heur_filter_name = str(calibration[KEY_FILTER_NAME])
+    heur_filter_name = heur_filter_label
+    if KEY_FILTER_NAME in calibration:
+        heur_filter_name = str(calibration[KEY_FILTER_NAME])
+
+    def new_calibration():
         new_filter = PhotometryFilter(
             filter_id=heur_filter_id,
             name=heur_filter_name,
@@ -665,10 +665,19 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
                 mag_sys=mag_sys,
                 photometry_filter=new_filter,
             )
+        return PhotDM(photcal=photcal, photometry_filter=new_filter)
 
+    # One calibration for all photometry columns of the file: the keywords are the
+    # file's, not a column's (ticket "Proposed annotation", decision H).
+    shared = None
+    for colname in volc.get_flux_colnames() + volc.get_mag_colnames():
+        photdm = volc.calibration_of(colname)
         if photdm is None:
-            volc.calibrations[colname] = [PhotDM(photcal=photcal, photometry_filter=new_filter)]
+            if shared is None:
+                shared = new_calibration()
+            volc.calibrations[colname] = [shared]
         else:
+            photcal = new_calibration().photcal
             if heur_filter_id and not photdm.filter_id:
                 photdm.filter_id = heur_filter_id
             if heur_filter_name and not photdm.filter_name:
@@ -685,6 +694,11 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
                         photdm.photcal.zp_flux = zp_flux
 
     add_interpretation_note(volc.table, "from comments or metadata keywords", read_items)
+    from volightcurve.column_links import measurements_from_links
+
+    how = "from column names and the table's layout"
+    volc.measurements, built = measurements_from_links(volc, how)
+    add_interpretation_note(volc.table, how, built)
     label = assign_label_column_ucd(volc.table)
     if label:
         add_interpretation_note(
