@@ -53,7 +53,8 @@ def test_invalid_measure_group_is_kept_and_reported():
 
 def test_a_column_with_several_calibrations_is_read_suggested_and_saved_honestly():
     """Suggestions skip it (it has calibrations); a VOTable keeps all of them; a text
-    format, which holds one set of keywords, refuses and names them."""
+    format holds one set of keywords, so it gets none rather than a false one
+    (conventions 5.16); a .dat that could not be read back is refused."""
     from volightcurve import write_lightcurve
     from volightcurve.io_errors import LightcurveIOError
     from volightcurve.suggestions import suggestions_for_missing
@@ -63,5 +64,29 @@ def test_a_column_with_several_calibrations_is_read_suggested_and_saved_honestly
     assert "g_flux" not in suggestions_for_missing(volc).get("calibration", {})
     again = _read(write_lightcurve(volc, "votable_text").decode())
     assert len(again.calibrations["g_flux"]) == 3
-    with pytest.raises(LightcurveIOError, match="3 calibrations.*GAIA/GAIA4.G/Vega/v3.5"):
-        write_lightcurve(volc, "csv")
+    text = write_lightcurve(volc, "csv").decode()
+    assert "ZP_" not in text and "FILTER" not in text
+    dat = write_lightcurve(volc, "ascii.commented_header").decode()  # one value: readable
+    assert "ZP_" not in dat and "FILTER" not in dat
+
+    # Two bands: a .dat could not be read back, so it is refused.
+    import numpy as np
+    from astropy.table import Column, Table
+
+    from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter
+
+    def band(name):
+        return [PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="Jy", zp_mag=0.0),
+                       photometry_filter=PhotometryFilter(filter_id=f"Generic/Bessell.{name}", name=name))]
+
+    columns = [Column(np.arange(2.0), name="obs_time", meta={"ucd": "time.epoch"})]
+    for name in ("v", "r"):
+        columns += [Column(np.ones(2), name=f"{name}_mag", unit="mag", meta={"ucd": "phot.mag;em.opt"}),
+                    Column(np.ones(2), name=f"{name}_mag_error", unit="mag", meta={"ucd": "stat.error;phot.mag"})]
+    two = _read(_written(Table(columns), {"v_mag": band("V"), "r_mag": band("R")}, [
+        Measurement({"v_mag": "phot.mag", "v_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"}),
+        Measurement({"r_mag": "phot.mag", "r_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"})]))
+    text = write_lightcurve(two, "csv").decode()
+    assert "ZP_" not in text and "FILTER" not in text
+    with pytest.raises(LightcurveIOError, match="could not be read back"):
+        write_lightcurve(two, "ascii.commented_header")

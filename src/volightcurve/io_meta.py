@@ -31,7 +31,6 @@ from volightcurve.io_keywords import (
     normalise_keyword,
     parse_keyword_assignment,
 )
-from volightcurve.io_errors import LightcurveIOError
 from volightcurve.vo_unit_codec import to_internal, to_wire
 
 logger = logging.getLogger(__name__)
@@ -333,32 +332,19 @@ def format_keyword_comment_lines(calibration: dict[str, Any]) -> list[str]:
 def calibration_dict_from_volc(volc) -> dict[str, Any]:
     """Builds a calibration keyword dict from a ``VOLightCurve`` instance.
 
+    Text formats hold one set of calibration keywords. They are written only when the
+    light curve has exactly one calibration (one ``PhotDM`` object, shared by its
+    columns); with several (two bands, or several calibrations of one column) none is
+    written, because one would be false for the other columns. The time origin, period
+    and epoch belong to the whole file and stay. ``.dat``, CSV and ECSV are not meant to
+    keep the complete metadata; a VOTable keeps it.
+
     Args:
         volc (VOLightCurve): Parsed or assembled lightcurve.
 
     Returns:
         dict: Canonical keywords present on the product (no invented values).
-
-    Raises:
-        LightcurveIOError: When a column has several calibrations: the keywords of a
-            ``.dat``, CSV or ECSV file hold one, and none is chosen here.
     """
-    for column, photdms in (getattr(volc, "calibrations", None) or {}).items():
-        if len(photdms or []) > 1:
-            names = "; ".join(
-                " ".join(
-                    str(part) for part in (
-                        None if p.photcal is None else p.photcal.zero_point.type_word,
-                        None if p.photcal is None else p.photcal.identifier,
-                    ) if part
-                ) or "unnamed"
-                for p in photdms
-            )
-            raise LightcurveIOError(
-                f"Column {column!r} has {len(photdms)} calibrations ({names}); a .dat, CSV "
-                "or ECSV file holds one set of calibration keywords, and none is chosen "
-                "here. Write a VOTable, which keeps all of them."
-            )
     calibration: dict[str, Any] = {}
     timesys = getattr(volc, "timesys", None)
     if timesys is not None and timesys.timeorigin is not None:
@@ -375,9 +361,14 @@ def calibration_dict_from_volc(volc) -> dict[str, Any]:
     if table_meta.get("epoch") is not None:
         calibration[KEY_EPOCH] = float(table_meta["epoch"])
 
-    calibrations = getattr(volc, "calibrations", None) or {}
-    first_column = next(iter(calibrations), None)
-    photdm = volc.calibration_of(first_column) if first_column is not None else None
+    distinct = []
+    for photdms in (getattr(volc, "calibrations", None) or {}).values():
+        for item in photdms or []:
+            if all(item is not other for other in distinct):
+                distinct.append(item)
+    if len(distinct) > 1:
+        return calibration  # no keywords rather than one that is false for other columns
+    photdm = distinct[0] if distinct else None
     if photdm is None:
         if table_meta.get("filter"):
             calibration[KEY_FILTER] = str(table_meta["filter"])

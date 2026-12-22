@@ -13,7 +13,7 @@ from typing import Any
 
 from astropy.table import Table
 
-from volightcurve.io_dat import read_dat_table
+from volightcurve.io_dat import _dat_layout_is_valid, dat_column_role, read_dat_table
 from volightcurve.io_errors import LightcurveIOError
 from volightcurve.io_meta import (
     apply_calibration_to_table_meta,
@@ -672,9 +672,17 @@ def write_lightcurve(
         tab.write(buf, format="ascii.ecsv", overwrite=True)
         payload = buf.getvalue().encode("utf-8")
     elif codec == "dat":
-        payload = _write_comment_header_table(
-            table_with_non_vo_column_names(volc.table), calibration, delimiter=" "
-        )
+        dat_table = table_with_non_vo_column_names(volc.table)
+        # The .dat reader reads one time, one magnitude or flux and at most one error
+        # (io_dat._dat_layout_is_valid); a file it would read wrongly is not written.
+        if not _dat_layout_is_valid([dat_column_role(name) for name in dat_table.colnames]):
+            raise LightcurveIOError(
+                f"A .dat file holds one time, one magnitude or flux and at most one error "
+                f"column; this light curve has the columns {dat_table.colnames}, which a "
+                ".dat could not be read back from. Write a VOTable (recommended), or CSV "
+                "or ECSV."
+            )
+        payload = _write_comment_header_table(dat_table, calibration, delimiter=" ")
     elif codec == "csv":
         payload = _write_comment_header_table(
             table_with_non_vo_column_names(volc.table), calibration, delimiter=","
