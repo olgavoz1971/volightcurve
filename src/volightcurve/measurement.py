@@ -1,7 +1,9 @@
 """One measurement of a light curve: a value and the columns that belong to it.
 
 Follows our annotation proposal, section 3.2 (the ``measure`` GROUP), not an IVOA
-standard. The rules and their sources are in ``docs/conventions.md``, section 5.
+standard, with our correction 2 (``docs/proposal_corrections.md``): a measurement is any
+quantity given over time, and may link to related measurements. The rules and their
+sources are in ``docs/conventions.md``, section 5.
 
 The role of a member comes from its role UCD, the UCD written on the ``FIELDref``
 of the ``measure`` GROUP. It may differ from the UCD of the column itself. UCDs are
@@ -15,13 +17,14 @@ from dataclasses import dataclass, field
 # Roles of the members of a measurement (proposal, section 3.2, table of roles).
 FLUX = "flux"  # value, phot.flux...
 MAG = "mag"  # value, phot.mag...
+VALUE = "value"  # value of any other quantity (instr.background, obs.airMass, ...)
 ERROR = "error"  # statistical error, stat.error;...
 SYS_ERROR = "sys_error"  # systematic error, stat.error.sys;...
 SNR = "snr"  # signal-to-noise ratio, stat.snr;...
 TIME = "time"  # time.epoch, time.start, time.end
 FLAG = "flag"  # quality flag, meta.code.qual
 
-VALUE_ROLES = (FLUX, MAG)
+VALUE_ROLES = (FLUX, MAG, VALUE)
 # Roles that belong to one value, found by the second word of their UCD.
 OF_VALUE_ROLES = (ERROR, SYS_ERROR, SNR)
 
@@ -45,7 +48,8 @@ def role_of_ucd(ucd: str) -> str | None:
 
     Returns:
         str or None: ``FLUX``, ``MAG``, ``ERROR``, ``SYS_ERROR``, ``SNR``, ``TIME``,
-            ``FLAG``; ``None`` when the first word is not in the table of roles.
+            ``FLAG``, or ``VALUE`` for any other quantity (correction 2); ``None`` only
+            for an empty UCD.
     """
     words = _words(ucd)
     if not words:
@@ -65,20 +69,29 @@ def role_of_ucd(ucd: str) -> str | None:
         return TIME
     if first == "meta.code.qual":
         return FLAG
-    return None
+    return VALUE
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)  # one measurement is one object; related by identity
 class Measurement:
     """One measurement: its value (as a flux, a magnitude or both) and its columns.
 
     Attributes:
         members (dict[str, str]): Column name to its role UCD, in the order given.
         description (str or None): Free text, written as the GROUP's ``DESCRIPTION``.
+        related (tuple[Measurement, ...]): Measurements that describe the conditions of
+            this one (a background, an airmass), written as nested
+            ``GROUP name="related"`` (correction 2). What they are is said by the UCD of
+            their value.
     """
 
     members: dict[str, str] = field(default_factory=dict)
     description: str | None = None
+    related: tuple = ()
+
+    def values(self) -> list[str]:
+        """Lists the value members: a flux, a magnitude, or another quantity."""
+        return [name for name, ucd in self.members.items() if role_of_ucd(ucd) in VALUE_ROLES]
 
     def role(self, column: str) -> str | None:
         """Gives the role of a member (``role_of_ucd``); ``None`` when unknown.
@@ -108,7 +121,7 @@ class Measurement:
         words = _words(self.members[column])
         if len(words) < 2:
             return None
-        for name in self.columns(FLUX) + self.columns(MAG):
+        for name in self.values():
             if _begins_with(_words(self.members[name])[0], words[1]):
                 return name
         return None
@@ -116,10 +129,11 @@ class Measurement:
     def problems(self) -> list[str]:
         """Lists what breaks the rules of a measurement. Never raises.
 
-        Rules (proposal, section 3.2): at least one value; at most one flux and one
-        magnitude; every member has a known role; every error, systematic error and
-        ratio belongs to a value, and each value has at most one of each; at most one
-        time is marked ``meta.main``.
+        Rules (proposal, section 3.2, with correction 2): one value, which may be given
+        both as a flux and as a magnitude; every member has a role UCD; every error,
+        systematic error and ratio belongs to a value, and each value has at most one
+        of each; at most one time is marked ``meta.main``; every related measurement is
+        a ``Measurement`` other than this one.
 
         Returns:
             list[str]: One sentence per problem; empty when the measurement is valid.
@@ -129,17 +143,19 @@ class Measurement:
             return ["The measurement has no members."]
         for name, ucd in self.members.items():
             if role_of_ucd(ucd) is None:
-                problems.append(
-                    f"Member {name!r} has the role UCD {ucd!r}, which is not a role of a "
-                    "measurement (value, error, systematic error, signal-to-noise ratio, "
-                    "time, quality flag)."
-                )
+                problems.append(f"Member {name!r} has no role UCD.")
+        values = self.values()
         fluxes, mags = self.columns(FLUX), self.columns(MAG)
-        if not fluxes and not mags:
-            problems.append("The measurement has no value (no phot.flux or phot.mag member).")
-        for kind, values in (("flux", fluxes), ("magnitude", mags)):
-            if len(values) > 1:
-                problems.append(f"The measurement has more than one {kind} value: {values}.")
+        if not values:
+            problems.append("The measurement has no value.")
+        elif len(values) > 1 and not (len(values) == 2 and len(fluxes) == 1 and len(mags) == 1):
+            problems.append(
+                f"The measurement has more than one value: {values}. Only a flux and a "
+                "magnitude may be one value given twice."
+            )
+        for other in self.related:
+            if not isinstance(other, Measurement) or other is self:
+                problems.append(f"A related measurement must be another Measurement, got {other!r}.")
         taken: dict[tuple[str, str], str] = {}
         for role in OF_VALUE_ROLES:
             for name in self.columns(role):

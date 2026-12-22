@@ -146,13 +146,13 @@ from the UCD of the column itself.
 
 | # | Rule | Mark |
 |---|---|---|
-| 5.1 | The role is given by the first word of the role UCD: `phot.flux…` and `phot.mag…` value; `stat.error` error; `stat.error.sys` systematic error; `stat.snr` signal-to-noise ratio; `time.epoch`, `time.start`, `time.end` time; `meta.code.qual` quality flag | **Proposal**, 3.2 |
-| 5.2 | A measurement has at least one value, at most one flux and at most one magnitude | **Proposal**, 3.2 |
+| 5.1 | The role is given by the first word of the role UCD: `stat.error` error; `stat.error.sys` systematic error; `stat.snr` signal-to-noise ratio; `time.epoch`, `time.start`, `time.end` time; `meta.code.qual` quality flag; any other word is the value (`phot.flux…`, `phot.mag…`, `instr.background`, `obs.airMass`, …) | **Proposal**, 3.2, with our correction 2 |
+| 5.2 | A measurement has one value, which may be given both as a flux and as a magnitude | **Proposal**, 3.2, with our correction 2 |
 | 5.3 | An error, systematic error or ratio belongs to the value whose role UCD begins with its second word (`stat.error;phot.flux` to the `phot.flux…` value); each value has at most one of each | **Proposal**, 3.2 |
 | 5.4 | Several times and several flags may be members; at most one time is marked `meta.main` | **Proposal**, 3.2 |
 | 5.5 | UCDs are compared exactly, as in sections 1-3 | **Ours** |
-| 5.6 | The writer fails on a member without a known role; a reader ignores it | **Ours** (writer); **Proposal**, 3.2 (reader) |
-| 5.7 | Only values are members of a `PHOTCAL` group; errors, ratios, times and flags only of the `measure` group. *Planned* | **Proposal**, with our correction 1 |
+| 5.6 | Every member has a role (correction 2: a member that is not an error, ratio, time or flag is the value). A related measurement is written as a nested `GROUP name="related"` whose `ref` is the ID of the other `measure` group; the writer fails when it is not among the measurements written | **Proposal**, with our correction 2; VOTable 1.5, sections 4.9 and 4.10 |
+| 5.7 | With measurements, only values are members of a `PHOTCAL` group; errors, ratios, times and flags only of the `measure` group. A column may be listed by several `PHOTCAL` groups; each then needs `PhotCal.identifier`, written as the GROUP ID. A column with a calibration that is the value of no measurement makes the writer fail. Without measurements the old layout is written (until step 2d of the ticket) | **Proposal**, 3.3, with our correction 1; identifiers **Ours** (ticket, decision C) |
 | 5.8 | The plugin declares its measurements; this package never builds a `measure` group by itself | **Ours** |
 | 5.9 | A missing `referenceMagnitude` is 0 (Pogson, Asinh) and a missing `zeroPointType` is `Pogson`: the PhotDM 1.1 defaults (Appendix C). `ZeroPoint.reference_is_default` tells it. A missing zero-point flux stays missing | **Proposal**, 3.3; **IVOA**, PhotDM 1.1 |
 | 5.10 | `PHOTCAL` PARAMs written: `zeroPointFlux` with UCD `phot.flux.density;arith.zp` for a flux density, else `phot.flux;arith.zp`; `zeroPointType` as a word; `referenceMagnitude` (`phot.mag`, `mag`; for `LinearFlux` the UCD and unit of the column, default 1); `softeningParameter` (`phot.calib`, `unit=""`, required for `Asinh`). The type and the reference are written also when they hold the default, and only when there is a zero-point flux | **Proposal**, 3.3; `;arith.zp` and "always written" **Ours** |

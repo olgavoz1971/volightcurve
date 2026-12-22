@@ -337,6 +337,141 @@ def _photcal_group_specs(
     return specs
 
 
+_XML_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]*$")
+
+
+def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_names: list[str], table) -> list:
+    """Builds the PHOTCAL groups of the proposed annotation: values only, several per column.
+
+    Args:
+        calibrations (dict): Column name to a list of ``PhotDM``.
+        measurements (list of Measurement): The measurements of the table.
+        field_names (list[str]): Column names in table order.
+        table: The table being written (for the column UCDs).
+
+    Returns:
+        list: ``(group_id, params, columns)`` triples, in the order of the first value
+            column of each group.
+
+    Raises:
+        TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
+        ValueError: When a measurement breaks its rules or names a column that is not in
+            the table; when a column that is not an error, ratio, time or flag has a
+            calibration but is the value of no measurement; when a column has several
+            calibrations and one of them has no ``PhotCal.identifier``; when an
+            identifier is not a valid XML ID or is used twice.
+    """
+    from volightcurve.measurement import FLUX, MAG, OF_VALUE_ROLES, TIME, FLAG, role_of_ucd
+
+    for column, photdms in calibrations.items():
+        if not isinstance(photdms, (list, tuple)) or not all(isinstance(p, PhotDM) for p in photdms):
+            raise TypeError(
+                f"calibrations[{column!r}] must be a list of PhotDM, got {type(photdms).__name__}."
+            )
+    problems = []
+    for measurement in measurements:
+        for name in measurement.members:
+            if name not in field_names:
+                problems.append(f"Measurement member {name!r} is not a column of the table.")
+        problems.extend(measurement.problems())
+    if problems:
+        raise ValueError("Measurements cannot be written: " + " ".join(problems))
+
+    value_roles: dict[str, str] = {}
+    for measurement in measurements:
+        for name in measurement.values():
+            value_roles.setdefault(name, measurement.role(name))
+    values = [name for name in field_names if name in value_roles]
+
+    def column_role(name):
+        meta = getattr(table[name].info, "meta", None) or {}
+        return role_of_ucd(str(meta.get("ucd") or ""))
+
+    for name, photdms in calibrations.items():
+        if photdms and name not in value_roles and column_role(name) not in (*OF_VALUE_ROLES, TIME, FLAG):
+            raise ValueError(
+                f"Column {name!r} has a calibration but is the value of no measurement; "
+                "declare its measurement, or remove its calibration."
+            )
+
+    groups: dict[int, tuple[object, list[str]]] = {}
+    unmapped: list[str] = []
+    for name in values:
+        photdms = calibrations.get(name) or []
+        if not photdms and value_roles[name] in (FLUX, MAG):
+            unmapped.append(name)
+        for photdm in photdms:
+            groups.setdefault(id(photdm), (photdm, []))[1].append(name)
+
+    specs, used = [], set()
+    for photdm, columns in groups.values():
+        identifier = getattr(photdm.photcal, "identifier", None) if photdm.photcal is not None else None
+        if identifier is None and any(len(calibrations.get(name) or []) > 1 for name in columns):
+            raise ValueError(
+                f"Column {columns[0]!r} has several calibrations: each needs PhotCal.identifier, "
+                "the GROUP ID a client names to choose one (ticket, decision C)."
+            )
+        if identifier is not None:
+            if not _XML_ID_RE.match(str(identifier)) or identifier in used:
+                raise ValueError(f"PhotCal.identifier {identifier!r} is not a valid XML ID or is used twice.")
+            group_id = str(identifier)
+        else:
+            group_id = _unique_id(f"photcal_{columns[0]}", used)
+        used.add(group_id)
+        specs.append((group_id, _photcal_params_from_photdm(photdm), columns))
+    if unmapped:
+        group_id = _unique_id(f"photcal_{unmapped[0]}", used)
+        specs.append((group_id, _photcal_params_from_photdm(PhotDM()), unmapped))
+    return specs
+
+
+def _unique_id(base: str, used: set) -> str:
+    """Gives ``base``, or ``base_2``, ``base_3`` ... when it is taken."""
+    candidate, number = base, 1
+    while candidate in used:
+        number += 1
+        candidate = f"{base}_{number}"
+    return candidate
+
+
+def _append_measure_groups(vot_file, res, tab, measurements: list) -> None:
+    """Adds one ``GROUP name="measure"`` per measurement, with its related measurements.
+
+    Each member is listed by a ``FIELDref`` with its role UCD (proposal 3.2). A related
+    measurement is a nested ``GROUP name="related"`` whose ``ref`` is the ID of the
+    other ``measure`` group (correction 2).
+
+    Raises:
+        ValueError: When a related measurement is not among ``measurements``.
+    """
+    from astropy.io.votable.tree import FieldRef, Group
+
+    used = {getattr(g, "ID", None) for g in res.groups}
+    ids: dict[int, str] = {}
+    for measurement in measurements:
+        first = measurement.values()[0]
+        ids[id(measurement)] = _unique_id(f"measure_{first}", used)
+        used.add(ids[id(measurement)])
+    for measurement in measurements:
+        group = Group(vot_file, ID=ids[id(measurement)], name="measure")
+        if measurement.description:
+            group.description = measurement.description
+        for name, ucd in measurement.members.items():
+            group.entries.append(
+                FieldRef(tab, ref=name, ucd=ucd, config={"version_1_2_or_later": True})
+            )
+        for other in measurement.related:
+            if id(other) not in ids:
+                raise ValueError(
+                    f"A related measurement of {ids[id(measurement)]!r} is not among the "
+                    "measurements written."
+                )
+            link = Group(vot_file, name="related", ref=ids[id(other)])
+            del link.ID  # Astropy makes one from the name; it would repeat
+            group.entries.append(link)
+        res.groups.append(group)
+
+
 def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, columns: list[str]) -> None:
     """Adds one ``GROUP name="PHOTCAL"`` to the resource and lists its columns.
 
@@ -483,6 +618,7 @@ def write_vo_lightcurve(
     calibrations: dict | None = None,
     infos: list[dict] | None = None,
     table_params: list[dict] | None = None,
+    measurements: list | None = None,
 ):
     """Writes a lightcurve to a compliant IVOA VOTable (v1.4) XML file/stream.
 
@@ -565,10 +701,16 @@ def write_vo_lightcurve(
             ``TIMESYS`` ID, for a time value) and ``description``. Written as given and in
             this order, after the standard PARAMs of this function.
         calibrations (dict, optional): Column name to a list of ``PhotDM``. Columns that
-            share one ``PhotDM`` object share one photcal GROUP. A column with more than one
-            calibration is not written yet (ticket "Proposed annotation", step 2). Photometry columns that are not
-            listed are tied to one shared empty calibration; error columns that are not
-            listed stay unlinked.
+            share one ``PhotDM`` object share one PHOTCAL GROUP. Photometry columns that
+            are not listed are tied to one shared empty calibration. With
+            ``measurements``, a group lists only value columns, and a column may have
+            several calibrations (proposal 3.3; a group needs ``PhotCal.identifier`` then).
+            Without ``measurements`` (old layout, until step 2d of the ticket), errors are
+            listed in the group and a column has at most one calibration.
+        measurements (list of Measurement, optional): The measurements, written as
+            ``GROUP name="measure"`` (proposal 3.2 with correction 2), each with its
+            related measurements as nested ``GROUP name="related"``. Taken from
+            ``table_data.measurements`` when omitted.
 
     Raises:
         TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
@@ -669,7 +811,14 @@ def write_vo_lightcurve(
         )
     if calibrations is None and not flat_given and hasattr(table_data, "calibrations"):
         calibrations = table_data.calibrations
-    photdms = None if calibrations is None else _one_calibration_per_column(calibrations)
+    if measurements is None:
+        measurements = getattr(table_data, "measurements", None)
+    measurements = list(measurements or [])
+    if measurements and flat_given:
+        raise ValueError("measurements need calibrations=, not the deprecated flat calibration arguments.")
+    photdms = None
+    if calibrations is not None and not measurements:
+        photdms = _one_calibration_per_column(calibrations)
 
     # Preserve column UCDs. Link TIME-role fields to the TIMESYS we just wrote.
     phot_field_ids: list[str] = []
@@ -704,7 +853,15 @@ def write_vo_lightcurve(
             "or assign the UCDs first."
         )
 
-    if photdms is None:
+    if measurements:
+        group_specs = _proposed_photcal_group_specs(
+            calibrations or {}, measurements, [f.name for f in tab.fields], t_out
+        )
+        legacy_filter_name = next(
+            (params["filter_name"] for _, params, _ in group_specs if params["filter_name"]),
+            None,
+        )
+    elif photdms is None:
         # Deprecated flat route: one calibration for every photometry column.
         flat_params = {
             "filter_identifier": filter_identifier,
@@ -738,6 +895,8 @@ def write_vo_lightcurve(
 
     for group_id, params, columns in group_specs:
         _append_photcal_group(vot_file, res, tab, group_id, params, columns)
+    if measurements:
+        _append_measure_groups(vot_file, res, tab, measurements)
 
     # Table-level optional metadata PARAMs
     if ra is not None:
