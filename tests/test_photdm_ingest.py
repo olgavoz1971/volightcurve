@@ -17,7 +17,7 @@ def test_extract_photdm_resolves_inline_params():
     payload = _gaia_style_votable()
     photdms = extract_photdm(votparse.readRaw(io.BytesIO(payload)))
     assert "phot" in photdms
-    photdm = photdms["phot"]
+    (photdm,) = photdms["phot"]  # a list: a column may have several calibrations
     assert photdm.filter.filter_id == "GAIA/GAIA3.G"
     assert float(photdm.photcal.zp_flux.value) == pytest.approx(1.0)
 

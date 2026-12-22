@@ -275,10 +275,14 @@ class VOLightCurve:
         self.coosys = None
         # Column name -> its calibrations (list of PhotDM); a column may have several
         self.calibrations: dict[str, list[PhotDM]] = {}
-        # Measurements the file declares (``measure`` GROUPs); see volightcurve.measurement
+        # Measurements (``measure`` GROUPs); see volightcurve.measurement
         self.measurements: list[Measurement] = []
-        # PhotCal links the file declares in disagreement (votable_reader._extract_photdm_links)
-        self.photdm_link_conflicts: list[dict] = []
+        # Where the measurements came from: "measure_groups" (the file declares them),
+        # "photcal_groups" (built by the reader from a VOTable without measure groups),
+        # "column_names" (built from a non-VOTable file); None when set otherwise
+        self.measurements_from: str | None = None
+        # (label, sentence) for members of measure GROUPs that could not be read
+        self.measure_group_problems: list[tuple[str, str]] = []
         self.votable_description: str | None = None  # VOTABLE-level DESCRIPTION
         self.infos: list[dict] = []  # INFO elements as the file declared them
         self._table_id = table_id
@@ -358,7 +362,8 @@ class VOLightCurve:
         instance.coosys = None
         instance.calibrations = {}
         instance.measurements = []
-        instance.photdm_link_conflicts = []
+        instance.measurements_from = None
+        instance.measure_group_problems = []
         instance.correct_units = False
         instance.unit_corrections = []
         instance.votable_description = None
@@ -611,15 +616,17 @@ class VOLightCurve:
           equivalent). An error column is judged with the units of the kind it is
           the error of.
 
-        It also reports the links the file declares in disagreement (read rules in
-        ``votable_reader._extract_photdm_links``):
+        It also reports, under the label of the GROUP (``"measure GROUP 'id'"``) or of
+        the first value, what breaks the rules of a measurement
+        (``Measurement.problems``) and the members of ``measure`` GROUPs that could not
+        be read (``measure_group_problems``).
 
-        - a column listed by two or more PhotCal GROUPs (``FIELDref``): it is linked
-          to none of them;
-        - a column listed by a GROUP whose ``FIELD/@ref`` names another PhotCal
-          GROUP: the listing GROUP is used.
+        A column with several calibrations (several PhotCal GROUPs, or a GROUP and a
+        ``FIELD/@ref`` to another) is no problem: the links add up (our proposal,
+        sections 3.2 and 3.3).
 
-        It also reports a photcal group with two values or two errors of the same kind
+        Without measurements, or with measurements the reader built from a VOTable's
+        photcal groups, it also reports a photcal group with two values or two errors of the same kind
         (flux or magnitude), under each of these columns: the group then does not say
         which error belongs to which value. This is our convention, not an IVOA rule
         (``docs/conventions.md``, rule 3.2).
@@ -676,23 +683,18 @@ class VOLightCurve:
                 ]
             if problems:
                 findings.setdefault(column, []).extend(problems)
-        for conflict in getattr(self, "photdm_link_conflicts", None) or []:
-            column = conflict["column"]
-            groups = ", ".join(repr(gid) if gid else "(GROUP without ID)" for gid in conflict["listed_by"])
-            if conflict["kind"] == "several_groups":
-                message = (
-                    f"Column {column!r} is listed by several PhotCal GROUPs ({groups}); "
-                    "no calibration is linked to it."
-                )
-            else:
-                message = (
-                    f"Column {column!r} is listed by PhotCal GROUP {groups} (used), but its "
-                    f"FIELD ref points to PhotCal GROUP {conflict['ref']!r} (not used)."
-                )
-            findings.setdefault(column, []).append(message)
-        # Old-style pairing only: with measurements, the pairing is theirs, and one
-        # photcal group may calibrate several values (ticket "Proposed annotation").
-        if not self.measurements:
+        for measurement in self.measurements:
+            label = (
+                f"measure GROUP {measurement.group_id!r}" if measurement.group_id
+                else f"measurement of {', '.join(measurement.values()) or '(no value)'}"
+            )
+            for problem in measurement.problems():
+                findings.setdefault(label, []).append(problem)
+        for label, problem in getattr(self, "measure_group_problems", None) or []:
+            findings.setdefault(label, []).append(problem)
+        # Old-style pairing only: with declared measurements the pairing is theirs, and
+        # one photcal group may calibrate several values (ticket "Proposed annotation").
+        if not self.measurements or self.measurements_from == "photcal_groups":
             for column, message in crowded_groups(self).items():
                 findings.setdefault(column, []).append(message)
         corrections = getattr(self, "unit_corrections", None) or []

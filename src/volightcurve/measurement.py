@@ -78,10 +78,14 @@ class Measurement:
     Attributes:
         members (dict[str, str]): Column name to its role UCD, in the order given.
         description (str or None): Free text, written as the GROUP's ``DESCRIPTION``.
+        group_id (str or None): The ``ID`` of the ``measure`` GROUP it was read from;
+            ``None`` when it was not read from a file. Not written: the writer makes
+            its own.
     """
 
     members: dict[str, str] = field(default_factory=dict)
     description: str | None = None
+    group_id: str | None = None
 
     def values(self) -> list[str]:
         """Lists the value members: a flux, a magnitude, or both."""

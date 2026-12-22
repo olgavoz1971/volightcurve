@@ -133,7 +133,6 @@ def _filter_of(volc: VOLightCurve, column: str) -> str:
 def test_gaia_photcal_groups_link_every_listed_column():
     """Gaia DR4 shape: each band's PHOTCAL GROUP reaches all five of its columns."""
     volc = _read(_gaia_transit_votable())
-    assert volc.photdm_link_conflicts == []
     for band, prefix, zp, _wl in _GAIA_BANDS:
         for suffix in ("obs_time", "flux", "flux_error", "flux_over_error", "mag"):
             column = f"{prefix}_{suffix}"
@@ -166,7 +165,6 @@ def test_column_side_ref_links_an_unlisted_column():
     """The Note's form: FIELD ref to the GROUP ID, no FIELDref."""
     volc = _read(_votable([("cal", "PHOTCAL", "F/A.x", [])], [("m", "m", "cal"), ("e", "e", "cal")]))
     assert _filter_of(volc, "m") == _filter_of(volc, "e") == "F/A.x"
-    assert volc.photdm_link_conflicts == []
 
 
 def test_both_sides_naming_the_same_group_is_no_conflict():
@@ -174,38 +172,30 @@ def test_both_sides_naming_the_same_group_is_no_conflict():
     raw = _votable([("cal", "photcal", "F/A.x", ["m", "e"])], [("m", "m", "cal"), ("e", "e", "cal")])
     volc = _read(raw)
     assert _filter_of(volc, "m") == _filter_of(volc, "e") == "F/A.x"
-    assert volc.photdm_link_conflicts == []
     assert volc.calibration_problems() == {}
 
 
-def test_two_groups_listing_one_column_link_none_and_are_reported():
+def test_two_groups_listing_one_column_both_calibrate_it():
+    """Proposal 3.3: a column may have several calibrations; no problem is reported."""
     raw = _votable(
         [("cal_a", "photcal", "F/A.x", ["m", "n"]), ("cal_b", "photcal", "F/B.y", ["m"])],
         [("m", "m", None), ("n", "n", None)],
     )
     volc = _read(raw)
-    assert "m" not in volc.calibrations
-    assert _filter_of(volc, "n") == "F/A.x"
-    problems = volc.calibration_problems()
-    assert list(problems) == ["m"]
-    assert problems["m"] == [
-        "Column 'm' is listed by several PhotCal GROUPs ('cal_a', 'cal_b'); no calibration is linked to it."
-    ]
+    assert [p.filter_id for p in volc.calibrations["m"]] == ["F/A.x", "F/B.y"]
+    assert volc.calibrations["n"][0] is volc.calibrations["m"][0]
+    assert not any("several" in text for texts in volc.calibration_problems().values() for text in texts)
 
 
-def test_group_side_wins_over_a_disagreeing_ref_and_is_reported():
+def test_a_disagreeing_ref_adds_its_group():
+    """Proposal 3.2: the FIELDref and the FIELD ref "add up"; no problem is reported."""
     raw = _votable(
         [("cal_a", "photcal", "F/A.x", ["m"]), ("cal_b", "photcal", "F/B.y", [])],
         [("m", "m", "cal_b")],
     )
     volc = _read(raw)
-    assert _filter_of(volc, "m") == "F/A.x"
-    assert volc.calibration_problems() == {
-        "m": [
-            "Column 'm' is listed by PhotCal GROUP 'cal_a' (used), but its FIELD ref points "
-            "to PhotCal GROUP 'cal_b' (not used)."
-        ]
-    }
+    assert [p.filter_id for p in volc.calibrations["m"]] == ["F/A.x", "F/B.y"]
+    assert not any("FIELD ref" in text for texts in volc.calibration_problems().values() for text in texts)
 
 
 @pytest.mark.parametrize("field_id, name", [("col1", "mag_g"), ("G_MAG", "G_MAG"), ("x1", "G MAG")])
@@ -225,7 +215,6 @@ def test_names_that_differ_only_in_case_keep_their_own_group():
         [("MAG", "MAG", None), ("mag", "mag", None)],
     ))
     assert (_filter_of(volc, "MAG"), _filter_of(volc, "mag")) == ("F/A.x", "F/B.x")
-    assert volc.photdm_link_conflicts == []
 
 
 def test_columns_of_another_table_get_no_link():
@@ -237,7 +226,6 @@ def test_columns_of_another_table_get_no_link():
     raw = text.replace(table, table + second).encode()
     volc = VOLightCurve(io.BytesIO(raw), strict=True, table_id=1)
     assert list(volc.calibrations) == ["mag_b"] and _filter_of(volc, "mag_b") == "F/B.x"
-    assert volc.photdm_link_conflicts == []
 
 
 def test_extract_photdm_keeps_returning_the_links_only():

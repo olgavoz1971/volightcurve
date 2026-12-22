@@ -34,9 +34,16 @@ def _apply_gavo_votable_metadata(volc_instance, gavo_tree, selected_table=None) 
     volc_instance.param_timesys_ref = ts_meta.param_refs
     volc_instance.timesys = ts_meta.default_timesys
     volc_instance.coosys = extract_coosys(gavo_tree)
-    links, volc_instance.photdm_link_conflicts = _extract_photdm_links(gavo_tree, column_of)
-    # Old-style reading: one calibration per column (several groups are a conflict).
-    volc_instance.calibrations = {column: [photdm] for column, photdm in links.items()}
+    # A column may have several calibrations (proposal 3.3); the two ways of linking add up.
+    volc_instance.calibrations = _extract_photdm_links(gavo_tree, column_of)
+    measurements, problems, guessed = _extract_measure_groups(gavo_tree, column_of)
+    volc_instance.measurements = measurements
+    volc_instance.measurements_from = "measure_groups" if measurements else None
+    volc_instance.measure_group_problems = problems
+    if guessed and volc_instance.table is not None:
+        from volightcurve.interpretation import add_interpretation_note
+
+        add_interpretation_note(volc_instance.table, "from the FIELD UCDs", guessed)
 
 
 def _declared_column_name(field_id, field_name) -> str:
@@ -81,32 +88,26 @@ def _table_column_namer(selected_table, table):
 def _link_photdm_field_refs(
     tree,
     photcal_groups: dict[str, PhotDM],
-    dm_map: dict[str, PhotDM],
+    dm_map: dict[str, list],
     *,
-    listed: dict[str, list] | None = None,
-    conflicts: list[dict] | None = None,
     column_of=_declared_column_name,
 ) -> None:
-    """Links ``photcal`` GROUP instances to TABLE fields via ``FIELD/@ref`` (column side).
+    """Adds the ``FIELD/@ref`` links to ``photcal`` GROUPs (column side).
 
     The IVOA Note "Time Series: Annotation of light curves in VOTable" 0.1, section
     3.1, asks for this link (FIELD ``ref`` to the PHOTCAL GROUP ``ID``); Gaia DR3 ARI
-    epoch photometry uses it. The GROUP-side link (``FIELDref`` inside the GROUP) is
-    the one VOTable 1.5 section 4.9 and PhotDM 1.1 appendix D.2 describe; it wins:
-    a column listed by a GROUP keeps that GROUP. When its ``ref`` names another
-    PhotCal GROUP, the disagreement is recorded in ``conflicts`` and nothing changes.
+    epoch photometry uses it. The GROUP-side link (``FIELDref`` inside the GROUP) is the
+    one VOTable 1.5 section 4.9 and PhotDM 1.1 appendix D.2 describe. The two add up
+    (our proposal, section 3.2: "both ways are valid and add up"): the referenced group
+    is added to the column's calibrations unless it is already there.
 
     Args:
         tree: GAVO stanxml root from ``votparse.parse``.
         photcal_groups (dict): ``photcal`` GROUP ``ID`` to ``PhotDM`` instances.
-        dm_map (dict): Target mapping mutated in place (column name → ``PhotDM``).
-        listed (dict, optional): Column key to the ``(group ID, PhotDM)`` pairs of the
-            GROUPs that list it by ``FIELDref``.
-        conflicts (list, optional): Receives one record per disagreement.
+        dm_map (dict): Column name to its list of ``PhotDM``, mutated in place.
         column_of (callable, optional): Gives the column of a FIELD
             (``_table_column_namer``).
     """
-    listed = listed or {}
 
     def walk(node, text, attrs, childIter):
         if node.name_ == "TABLE":
@@ -123,17 +124,9 @@ def _link_photdm_field_refs(
                 key = column_of(getattr(child, "id", None) or getattr(child, "ID", None), field_name)
                 if key is None:
                     continue
-                claims = listed.get(key)
-                if claims:
-                    if conflicts is not None and all(photdm is not claimed for _gid, claimed in claims):
-                        conflicts.append({
-                            "column": key,
-                            "kind": "ref_disagrees",
-                            "listed_by": [gid for gid, _claimed in claims],
-                            "ref": str(group_ref),
-                        })
-                    continue
-                dm_map.setdefault(key, photdm)
+                photdms = dm_map.setdefault(key, [])
+                if all(photdm is not other for other in photdms):
+                    photdms.append(photdm)
             return
         for child in childIter:
             if hasattr(child, "apply"):
@@ -252,20 +245,19 @@ def _declared_text(value) -> str | None:
 def extract_photdm(tree):
     """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata.
 
-    Returns the links only; see ``_extract_photdm_links`` for the rules and for
-    the disagreements it records.
+    See ``_extract_photdm_links`` for the rules.
 
     Args:
         tree: The GAVO VOTable tree node/element to parse.
 
     Returns:
-        dict: A mapping of target column references (strings) to PhotDM instances.
+        dict: Column references (strings) to their lists of PhotDM instances.
     """
-    return _extract_photdm_links(tree)[0]
+    return _extract_photdm_links(tree)
 
 
 def _extract_photdm_links(tree, column_of=_declared_column_name):
-    """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata, with link conflicts.
+    """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata.
 
     Traverses a GAVO-parsed VOTable tree and resolves photometric calibration
     groups linked to photometry columns. Handles inline ``PARAM`` entries and
@@ -285,13 +277,12 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
       appendix D.2). A ``FIELDref`` names a FIELD ``ID``; the link is stored under the table
       column of that FIELD (``column_of``) when the ID is found, else under the
       reference as written.
-    - A column no GROUP lists is linked through its ``FIELD/@ref`` (the Note's rule).
-    - A column listed by two or more PhotCal GROUPs is linked to none; recorded.
-    - A column listed by a GROUP whose ``ref`` names another PhotCal GROUP keeps the
-      listing GROUP; recorded.
-
-    The records are facts about the file, reported by
-    ``VOLightCurve.calibration_problems``; nothing is repaired here.
+    - A ``FIELD/@ref`` to a PhotCal GROUP links its column too (the Note's rule).
+    - The links add up: a column listed by several GROUPs, or listed by one and
+      referencing another, has all of them (our proposal, sections 3.2 and 3.3), in
+      the order of the GROUPs, then the ``ref``.
+    - ``photCalIdentifier`` (utype ``photDM:PhotCal.identifier``) becomes
+      ``PhotCal.identifier`` (proposal 3.3).
 
     Args:
         tree: The GAVO VOTable tree node/element to parse.
@@ -299,11 +290,7 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
             (``_table_column_namer``); default the name the file declares.
 
     Returns:
-        tuple: ``(links, conflicts)``. ``links`` maps column names (exact spelling) to
-            PhotDM instances; ``conflicts`` is a list of dicts with ``column``,
-            ``kind`` (``"several_groups"`` or ``"ref_disagrees"``), ``listed_by``
-            (GROUP IDs, ``None`` for a GROUP without one) and, for
-            ``"ref_disagrees"``, ``ref``.
+        dict: Column names (exact spelling) to their lists of ``PhotDM``.
     """
     id_map = {}
 
@@ -318,10 +305,8 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
     tree.apply(map_ids)
     unit_syntax = _declared_unit_syntax(tree)
 
-    dm_map = {}
+    dm_map: dict[str, list] = {}
     photcal_groups: dict[str, PhotDM] = {}
-    listed: dict[str, list] = {}  # column key -> [(group ID, PhotDM)] from FIELDrefs
-    conflicts: list[dict] = []
 
     def column_of_fieldref(ref) -> str | None:
         target = id_map.get(ref)
@@ -341,6 +326,7 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
     UT_FILTER = "photDM:PhotometryFilter.identifier"
     UT_FILTER_NAME = "photDM:PhotometryFilter.name"
     UT_FILTER_SPEC = "photDM:PhotometryFilter.spectralLocation.value"
+    UT_IDENTIFIER = "photDM:PhotCal.identifier"
 
     def process_group(node, text, attrs, childIter):
         if node.name_ == "GROUP" and str(getattr(node, "name", None) or "").strip().lower() == "photcal":
@@ -393,6 +379,8 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                         cal_params["zp_type"] = _declared_text(target_param.value)
                     elif ut == UT_SOFTENING.lower():
                         cal_params["softening"] = _declared_float(target_param.value)
+                    elif ut == UT_IDENTIFIER.lower():
+                        cal_params["identifier"] = _declared_text(target_param.value)
                     elif ut == UT_FILTER.lower():
                         filter_params["filter_id"] = _declared_text(target_param.value)
                     elif ut == UT_FILTER_NAME.lower():
@@ -418,6 +406,7 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                 mag_sys=cal_params.get("mag_sys"),
                 photometry_filter=phot_filter,
                 description=description,
+                identifier=cal_params.get("identifier"),
             )
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
             photdm.source_group_id = str(group_id) if group_id else None
@@ -427,28 +416,89 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                 column = column_of_fieldref(ref)
                 if column is None:
                     continue  # a column of another table
-                claims = listed.setdefault(column, [])
-                if all(photdm is not claimed for _gid, claimed in claims):
-                    claims.append((str(group_id) if group_id else None, photdm))
+                photdms = dm_map.setdefault(column, [])
+                if all(photdm is not other for other in photdms):
+                    photdms.append(photdm)
 
         for child in childIter:
             if hasattr(child, "apply"):
                 child.apply(process_group)
 
     tree.apply(process_group)
-    for key, claims in listed.items():
-        if len(claims) == 1:
-            dm_map[key] = claims[0][1]
-        else:
-            conflicts.append({
-                "column": key,
-                "kind": "several_groups",
-                "listed_by": [gid for gid, _claimed in claims],
-            })
-    _link_photdm_field_refs(
-        tree, photcal_groups, dm_map, listed=listed, conflicts=conflicts, column_of=column_of
-    )
-    return dm_map, conflicts
+    _link_photdm_field_refs(tree, photcal_groups, dm_map, column_of=column_of)
+    return dm_map
+
+
+def _extract_measure_groups(tree, column_of=_declared_column_name):
+    """Reads the ``measure`` GROUPs of our proposal (section 3.2).
+
+    A GROUP is a ``measure`` group when its ``name`` is ``measure`` in any case. Each
+    ``FIELDref`` is a member, under the table column of its FIELD; its role UCD is the
+    ``ucd`` of the ``FIELDref``. Without one, the FIELD's own UCD is used and said so
+    (proposal 3.5). The GROUP's ``DESCRIPTION`` becomes the measurement's
+    ``description``. Nothing is repaired: a member that names no FIELD of the table is
+    left out and reported; a measurement that breaks the rules is kept, and its
+    ``problems()`` are reported by ``VOLightCurve.calibration_problems``.
+
+    Args:
+        tree: GAVO stanxml root.
+        column_of (callable, optional): Gives the column of a FIELD.
+
+    Returns:
+        tuple: ``(measurements, problems, guessed)``: the ``Measurement`` objects in
+            file order; ``(label, sentence)`` pairs for members left out; phrases for
+            role UCDs taken from the FIELD.
+    """
+    from volightcurve.measurement import Measurement
+
+    id_map = {}
+
+    def map_ids(node, text, attrs, childIter):
+        node_id = getattr(node, "id", None) or getattr(node, "ID", None)
+        if node_id:
+            id_map[node_id] = node
+        for child in childIter:
+            if hasattr(child, "apply"):
+                child.apply(map_ids)
+
+    tree.apply(map_ids)
+    measurements, problems, guessed = [], [], []
+
+    def process(node, text, attrs, childIter):
+        if node.name_ == "GROUP" and str(getattr(node, "name", None) or "").strip().lower() == "measure":
+            group_id = getattr(node, "id", None) or getattr(node, "ID", None)
+            label = f"measure GROUP {group_id!r}" if group_id else "measure GROUP (without ID)"
+            members, description, in_other_table = {}, None, False
+            for child in childIter:
+                if child.name_ == "DESCRIPTION":
+                    description = _clean_text(getattr(child, "text_", None))
+                if child.name_ != "FIELDref":
+                    continue
+                ref = getattr(child, "ref", None)
+                target = id_map.get(ref)
+                if getattr(target, "name_", None) != "FIELD":
+                    problems.append((label, f"Its FIELDref {ref!r} names no FIELD; the member is left out."))
+                    continue
+                column = column_of(ref, getattr(target, "name", None))
+                if column is None:
+                    in_other_table = True  # a group of another table
+                    continue
+                ucd = _clean_text(getattr(child, "ucd", None))
+                if not ucd:
+                    ucd = _clean_text(getattr(target, "ucd", None)) or ""
+                    guessed.append(f"the role of {column} in {label} was taken from its FIELD UCD {ucd!r}")
+                members[column] = ucd
+            if members and not in_other_table:
+                measurements.append(Measurement(members, description=description, group_id=group_id))
+            elif members:
+                problems.append((label, "Its members are in more than one table; it is not used."))
+            return
+        for child in childIter:
+            if hasattr(child, "apply"):
+                child.apply(process)
+
+    tree.apply(process)
+    return measurements, problems, guessed
 
 
 def _list_votable_table_ids(payload: bytes) -> list[str | int]:

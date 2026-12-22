@@ -125,7 +125,13 @@ quantity, errors paired with any member, no `related` group, at least one
 time member, `photCalIdentifier` as a PARAM (decision C). Step 2c (the
 non-VOTable reading: one shared calibration, measurements from the pairing;
 `write_votable` passes the measurements; `crowded_groups` only without
-measurements) done. Next: 3, 2d, 4.
+measurements) done. Step 3 (the reader: `measure` groups, links that add up,
+`photCalIdentifier`, measurements from the pairing for files without measure
+groups, `measurements_from`) done. Next: 2d, 4. Found in step 3, for step 4:
+`PhotCal.conversion_problems` checks a flux column against the zero-point flux
+unit also for `LinearFlux`, where the column must match the reference value's
+unit (Jy is the result): a Gaia-like `g_flux` in e-/s with a `LinearFlux` group
+in Jy is reported as "not equivalent".
 
 Where the changes go:
 

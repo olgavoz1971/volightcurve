@@ -36,6 +36,7 @@ from volightcurve import (
     read_lightcurve,
     write_vo_lightcurve,
 )
+from volightcurve.interpretation import interpretation_sentences
 from volightcurve.lightcurve import PhotometryFilter, TimeSys, _pickup_jd0_from_table
 from volightcurve.time_reference import (
     extract_timesys_metadata_from_gavo,
@@ -933,10 +934,15 @@ def test_described_interpretation_is_one_sentence_per_kind_in_the_description():
 
 
 def test_described_nothing_interpreted_adds_no_sentence():
-    """Step 5b: a compliant VOTable read strictly, and tolerantly, gets no sentence."""
-    for strict in (True, False):
-        volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=strict)
-        assert "Interpreted" not in volc.table.meta["description"]
+    """Step 5b: a compliant VOTable read strictly gets no sentence; read tolerantly, only
+    the one saying that the reader built its measurement (it follows the Note, without
+    measure groups: ticket "Proposed annotation", decision A)."""
+    volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=True)
+    assert "Interpreted" not in volc.table.meta["description"]
+    volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=False)
+    sentences = interpretation_sentences(volc.table.meta["description"])
+    assert len(sentences) == 1
+    assert "(from the photcal groups and the column UCDs): measurement of" in sentences[0]
 
 
 def test_described_sentence_has_no_keyword_pattern_and_is_not_added_twice():
@@ -1004,7 +1010,9 @@ def test_declared_votable_description_and_infos_are_read_separately():
     """Step 6: the VOTABLE text, the table text and every INFO are kept, none merged."""
     volc = read_lightcurve(_OGLE_FULL, filename=_OGLE_FULL.name)
     assert volc.votable_description.startswith("The **Optical Gravitational Lensing Experiment")
-    assert volc.table.meta["description"] == "The OGLE lightcurve for OGLE-LMC-RRLYR-13820 in I passband"
+    assert volc.table.meta["description"].startswith(
+        "The OGLE lightcurve for OGLE-LMC-RRLYR-13820 in I passband Interpreted"
+    )  # then the sentence on the measurement the reader built (decision A)
     assert len(_infos_named(volc, "creator")) == 19
     assert _infos_named(volc, "legal")
     assert _infos_named(volc, "rights")
@@ -1019,7 +1027,7 @@ def test_votable_round_trip_keeps_both_descriptions_and_every_info():
     again = read_lightcurve(io.BytesIO(write_lightcurve(volc, "votable")), filename="x.vot")
     # The XML writer re-wraps long text (even after a hyphen), so compare without whitespace.
     assert "".join(again.votable_description.split()) == "".join(volc.votable_description.split())
-    assert again.table.meta["description"] == volc.table.meta["description"]
+    assert "".join(again.table.meta["description"].split()) == "".join(volc.table.meta["description"].split())
     assert _infos_named(again, "creator") == _infos_named(volc, "creator")
     assert _infos_named(again, "legal") == _infos_named(volc, "legal")
 

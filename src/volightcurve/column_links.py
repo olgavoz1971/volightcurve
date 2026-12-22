@@ -44,10 +44,11 @@ class ColumnLink:
 
 
 def columns_in_group(volc: "VOLightCurve", column: str) -> list[str]:
-    """Lists the columns in the photcal group of a column, itself included.
+    """Lists the columns in the photcal groups of a column, itself included.
 
     Two columns are in one group when ``volc.calibrations`` gives them the same ``PhotDM``
-    object. Equal calibrations in two groups stay two groups.
+    object. Equal calibrations in two groups stay two groups. A column with several
+    calibrations is in several groups: the columns of all of them are listed.
 
     Args:
         volc (VOLightCurve): The light curve.
@@ -60,12 +61,12 @@ def columns_in_group(volc: "VOLightCurve", column: str) -> list[str]:
         KeyError: When ``column`` is not a column of the table.
     """
     _require_column(volc, column)
-    photdm = volc.calibration_of(column)
-    if photdm is None:
+    own = volc.calibrations.get(column) or []
+    if not own:
         return []
     return [
         name for name in volc.table.colnames
-        if any(other is photdm for other in volc.calibrations.get(name) or [])
+        if any(other is photdm for other in volc.calibrations.get(name) or [] for photdm in own)
     ]
 
 
@@ -242,6 +243,13 @@ def measurements_from_links(volc: "VOLightCurve", how: str) -> tuple[list, list[
     measurements, sentences = [], []
     for value in [n for n in volc.table.colnames if n in get_flux_colnames(volc.table) + get_mag_colnames(volc.table)]:
         members = {value: ucd_of(value)}
+        count = len(volc.calibrations.get(value) or [])
+        if count > 1:
+            sentences.append(
+                f"no measurement for column {value} (it has {count} calibrations, and "
+                "without a measure group the file does not say which error and time go with it)"
+            )
+            continue
         time = time_link(volc, value)
         if time.how not in (SAME_GROUP, ONLY_ONE):
             sentences.append(f"no measurement for column {value} ({time.reason.rstrip('.')})")

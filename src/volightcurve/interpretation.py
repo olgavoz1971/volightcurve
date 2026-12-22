@@ -501,6 +501,14 @@ def _interpret_votable(volc: "VOLightCurve") -> None:
                 "from comments or metadata keywords",
                 [f"time origin {volc.timesys.timeorigin}"],
             )
+    if not volc.measurements:
+        # A file without measure groups (the Note's annotation): decision A of the ticket.
+        from volightcurve.column_links import measurements_from_links
+
+        how = "from the photcal groups and the column UCDs"
+        volc.measurements, built = measurements_from_links(volc, how)
+        volc.measurements_from = "photcal_groups" if volc.measurements else None
+        add_interpretation_note(volc.table, how, built)
 
 
 def interpret(volc: "VOLightCurve", *, source: str) -> None:
@@ -698,6 +706,7 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
 
     how = "from column names and the table's layout"
     volc.measurements, built = measurements_from_links(volc, how)
+    volc.measurements_from = "column_names" if volc.measurements else None
     add_interpretation_note(volc.table, how, built)
     label = assign_label_column_ucd(volc.table)
     if label:

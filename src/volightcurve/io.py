@@ -563,6 +563,8 @@ def _votable_kwargs_from_volc(
         kwargs["timeorigin"] = float(timeorigin)
     if volc.calibrations:
         kwargs["calibrations"] = volc.calibrations
+    if volc.measurements:
+        kwargs["measurements"] = volc.measurements
     filt = calibration.get("FILTER")
     if filt and not volc.calibrations:
         kwargs["filter_identifier"] = str(filt)
@@ -684,6 +686,7 @@ def write_lightcurve(
         kwargs.update({k: v for k, v in votable_kwargs.items() if v is not None})
         if kwargs.keys() & _DEPRECATED_FLAT_PHOTCAL_KWARGS:
             kwargs.pop("calibrations", None)
+            kwargs.pop("measurements", None)
         kwargs.setdefault("binary", _votable_binary_flag(format, binary=binary))
         buf = io.BytesIO()
         write_vo_lightcurve(

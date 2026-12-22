@@ -49,21 +49,22 @@ group*). The documents disagree on how a column is linked to it:
 | Time Series: Annotation of light curves in VOTable 0.1, IVOA Note (landing page dated 2023-11-22, PDF title page 2020-05-05), section 3.1 (https://www.ivoa.net/documents/Notes/LightCurveTimeSeries/20231122/TimeSeries.pdf): "FIELDs (and possibly PARAMs) MUST reference the group using the VOTable ref attribute." | `FIELD/@ref` to the GROUP `ID` | "MUST be set to PHOTCAL" |
 
 None of them says what a reader does when the two links disagree, or when a
-column is listed by two GROUPs. The Note is treated as partly outdated and
-followed where possible; on the link, PhotDM 1.1 and VOTable 1.5 are followed.
+column is listed by two GROUPs. Our proposal does (sections 3.2 and 3.3): both
+links are valid and add up, and a column may have several calibrations. This
+package follows it since step 3 of the ticket "Proposed annotation".
 
 | # | Rule | Mark |
 |---|---|---|
 | 2.1 | A GROUP is a photcal group when its `name` is `photcal` in any case (`PHOTCAL` as the Note and Gaia DR4 write it; `photcal` as this package writes it, against the Note). The utype is not used | **IVOA** (the Note) for the name, **ours** for "any case" |
 | 2.2 | Every `FIELDref` of the GROUP links its column. A `FIELDref` names a FIELD `ID`; the link is stored under that FIELD's column in the table, with the exact spelling. Astropy names the column by the FIELD `ID` (made from the `name` when there is no `ID`) | **IVOA** (VOTable 1.5) for the link |
-| 2.3 | A column that no GROUP lists is linked through its `FIELD/@ref` (Gaia DR3 ARI) | **IVOA** (the Note) |
-| 2.4 | A column listed by two or more photcal groups is linked to none | **Ours** |
-| 2.5 | A column listed by one GROUP whose `FIELD/@ref` names another photcal group keeps the GROUP that lists it | **Ours** |
+| 2.3 | A `FIELD/@ref` to a photcal group links its column too (Gaia DR3 ARI) | **IVOA** (the Note) |
+| 2.4 | The links add up: a column listed by two or more photcal groups, or listed by one and referencing another, has all of them as its calibrations, in file order (GROUPs first, then the `ref`). This is no problem | **Proposal**, 3.2 and 3.3 |
+| 2.5 | `photCalIdentifier` (utype `photDM:PhotCal.identifier`) is read into `PhotCal.identifier` | **Proposal**, 3.3 |
 | 2.6 | A signal-to-noise ratio is written in the photcal group of its flux when the caller links it (`calibrations`). Like an error, it has no calibration of its own; the group says which flux it belongs to. A column that is not linked is written without a group | **Ours**; Gaia DR4 does this (`g_flux_over_error` is in the group of `g_flux`) |
 
-Cases 2.4 and 2.5 are recorded on `VOLightCurve.photdm_link_conflicts` and reported
-by `VOLightCurve.calibration_problems()`; nothing else changes. When both links name
-the same GROUP (what this package writes), there is no conflict.
+Until step 3 a column listed by two groups got no calibration, and a disagreeing
+`ref` was ignored; both were reported. That is gone, with
+`VOLightCurve.photdm_link_conflicts`.
 
 Every column a GROUP lists is linked, also time, signal-to-noise and count columns.
 `calibration_problems()` reports the links of time and count columns ("not a flux or
@@ -154,7 +155,8 @@ from the UCD of the column itself.
 | 5.6 | Every member has a role UCD; an ancillary member needs no `PHOTCAL` group, and a calibration given for it makes the writer fail (a `PHOTCAL` group calibrates values) | **Proposal**, 3.2 and 3.3 |
 | 5.7 | With measurements, only values are members of a `PHOTCAL` group; errors, ratios, times, flags and ancillaries only of the `measure` group. A column may be listed by several `PHOTCAL` groups; each then needs its own `PhotCal.identifier`, written as `PARAM name="photCalIdentifier"` (`meta.id`, `photDM:PhotCal.identifier`). The GROUP ID is ours (`photcal_` and the identifier with other characters as `_`, else the first column). A column with a calibration that is the value of no measurement makes the writer fail. Without measurements the old layout is written (until step 2d of the ticket) | **Proposal**, 3.3; identifier required for any two calibrations (the proposal: two of the same type) and the GROUP ID **Ours** (ticket, decision C) |
 | 5.8 | The plugin declares its measurements; the writer never builds a `measure` group by itself. A light curve read from a file without `measure` groups (`.dat`, CSV, ECSV) gets measurements from the reader's pairing (`column_links.measurements_from_links`): one per flux or magnitude column, with its error and time when the link is `same_group` or `only_one`; a flux and a magnitude are never joined; no time, no measurement. Each says in its `description` that the reader built it, and the table description says which were built and which not | **Ours** (ticket, decisions A and H) |
-| 5.8a | Such a reading gives all its flux and magnitude columns one shared calibration (the keywords belong to the file). The check for a photcal group with two values of one kind (section 3, `crowded_groups`) is made only for light curves without measurements | **Ours** (ticket, decision H) |
+| 5.8a | Such a reading gives all its flux and magnitude columns one shared calibration (the keywords belong to the file). The check for a photcal group with two values of one kind (section 3, `crowded_groups`) is made only for light curves without measurements, or with measurements the reader built from a VOTable's photcal groups | **Ours** (ticket, decision H) |
+| 5.8b | A VOTable's `measure` GROUPs (name `measure` in any case) are read into `VOLightCurve.measurements` (`measurements_from = "measure_groups"`); the role UCD is the FIELDref's `ucd`, else the FIELD's UCD, said in the table description. A member that names no FIELD is left out; a measurement that breaks the rules is kept. Both are reported by `calibration_problems()`. A VOTable without `measure` groups gets measurements from the pairing of section 3 (`"photcal_groups"`), said in the table description; a value with several calibrations then gets none | **Proposal**, 3.2 and 3.5; **Ours** (ticket, decision A) |
 | 5.9 | A missing `referenceMagnitude` is 0 (Pogson, Asinh) and a missing `zeroPointType` is `Pogson`: the PhotDM 1.1 defaults (Appendix C). `ZeroPoint.reference_is_default` tells it. A missing zero-point flux stays missing | **Proposal**, 3.3; **IVOA**, PhotDM 1.1 |
 | 5.10 | `PHOTCAL` PARAMs written: `zeroPointFlux` with UCD `phot.flux.density;arith.zp` for a flux density, else `phot.flux;arith.zp`; `zeroPointType` as a word; `referenceMagnitude` (`phot.mag`, `mag`; for `LinearFlux` the UCD and unit of the column, default 1); `softeningParameter` (`phot.calib`, `unit=""`, required for `Asinh`). The type and the reference are written also when they hold the default, and only when there is a zero-point flux | **Proposal**, 3.3; `;arith.zp` and "always written" **Ours** |
 | 5.11 | `zeroPointType` is read as a word or as the PhotDM integer (0, 1, 2); an unknown type converts nothing and is reported by `conversion_problems` | **Proposal**, 3.3; **IVOA**, PhotDM 1.1, section 3.4.4 |
