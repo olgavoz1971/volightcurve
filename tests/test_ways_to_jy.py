@@ -60,18 +60,17 @@ def test_calibrations_and_flags_are_listed():
 
 def test_every_way_is_listed_and_the_client_chooses():
     volc = _volc()
+    # No chain: the Pogson group of f (to a magnitude) followed by the Jy group of m is
+    # not a way. Only the LinearFlux group is.
     ways = volc.ways_to_jy("f")
-    assert [w.kind for w in ways] == ["through_magnitude", "linear"]
-    assert ways[0].via == "m"
-    with pytest.raises(PhotCalError, match="2 ways"):
-        volc.to_jy("f")
-    linear = volc.to_jy("f", ways[1])
+    assert [w.kind for w in ways] == ["linear"]
+    linear = volc.to_jy("f", ways[0].label)
     np.testing.assert_allclose(linear.value.to_value(u.Jy), [50.0, 200.0])  # 2 Jy * f / 4
     np.testing.assert_allclose(linear.error.to_value(u.Jy), [5.0, 10.0])  # relative error kept
-    through = volc.to_jy("f", ways[0].label)
-    # m = 10 - 2.5 log10(f), then 1000 Jy * 10**(-0.4 m) = 0.1 Jy * f; relative error kept
-    np.testing.assert_allclose(through.value.to_value(u.Jy), [10.0, 40.0])
-    np.testing.assert_allclose(through.error.to_value(u.Jy), [1.0, 2.0])
+    volc.calibrations["f"].append(_photdm("TEST/test.B/Jy2", zero_point=LinearFluxZeroPoint(
+        zp_flux=1.0, zp_flux_unit="Jy", zp_mag=4.0, zp_mag_unit="ct.s**-1")))
+    with pytest.raises(PhotCalError, match="2 ways"):
+        volc.to_jy("f")
     only = volc.to_jy("m")
     assert only.way.kind == "magnitude" and only.error is None  # m has no error member
     np.testing.assert_allclose(only.value.to_value(u.Jy), [10.0, 40.0])

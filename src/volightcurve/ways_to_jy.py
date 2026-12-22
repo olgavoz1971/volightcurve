@@ -12,12 +12,14 @@ Ways to a flux in Jy for a column (in this order):
    unit of Jy (PhotDM 1.1, 3.7: the column is the measurement m);
 3. ``magnitude``: the column is a magnitude, and one of its ``Pogson`` or ``Asinh``
    calibrations has its zero-point flux in a unit of Jy;
-4. ``through_magnitude``: the column is a flux; a ``Pogson`` or ``Asinh`` calibration of
-   it gives a magnitude, and a calibration in Jy of a magnitude member of the same
-   measurement converts that magnitude (the proposal, 3.3, "Two calibrations for one
-   flux").
-
 A way is listed only when ``conversion_problems`` finds nothing against it.
+
+No chain of two calibrations is a way (decision of 2026-12-22): a flux converted to a
+magnitude by one group and then to Jy by the group of a magnitude column is right only
+when both groups are on the same magnitude scale, which the file does not declare
+(Gaia DR4: a v3.5 magnitude with the Jy group of the v3.4 magnitudes is 0.33 % off). A
+flux with only a ``Pogson`` or ``Asinh`` calibration in another unit (e-/s) has no way
+to Jy here; a ``LinearFlux`` calibration in Jy gives it one.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ from volightcurve.photcal_check import PhotCalError
 AS_IS = "as_is"
 LINEAR = "linear"
 MAGNITUDE = "magnitude"
-THROUGH_MAGNITUDE = "through_magnitude"
 
 
 @dataclass(frozen=True, eq=False)
@@ -41,17 +42,14 @@ class WayToJy:
 
     Attributes:
         column (str): The column converted.
-        kind (str): ``as_is``, ``linear``, ``magnitude`` or ``through_magnitude``.
-        calibrations (tuple): The ``PhotDM`` objects used, in the order they are applied.
-        via (str or None): The magnitude column whose calibration ends a
-            ``through_magnitude`` way.
-        label (str): Text that names the way (the identifiers of the calibrations).
+        kind (str): ``as_is``, ``linear`` or ``magnitude``.
+        calibrations (tuple): The ``PhotDM`` used (none for ``as_is``).
+        label (str): Text that names the way (the identifier of the calibration).
     """
 
     column: str
     kind: str
     calibrations: tuple = ()
-    via: str | None = None
     label: str = ""
 
 
@@ -188,39 +186,7 @@ def ways_to_jy(volc, column: str) -> list[WayToJy]:
         elif kind in ("Pogson", "Asinh") and role == MAG and _f0_in_jy(photdm):
             if not photdm.photcal.conversion_problems(mag_unit=unit, mag_column_has_no_unit=unit is None):
                 ways.append(WayToJy(column, MAGNITUDE, (photdm,), label=f"{kind} {name}"))
-        elif kind in ("Pogson", "Asinh") and role == FLUX:
-            if photdm.photcal.conversion_problems(flux_unit=unit, flux_column_has_no_unit=unit is None):
-                continue
-            magnitude_unit = photdm.photcal.zero_point.zp_mag.unit
-            for magnitude in _magnitudes_with(volc, column):
-                for second_index, second in enumerate(volc.calibrations.get(magnitude) or []):
-                    second_kind = _type(second)
-                    if second_kind not in ("Pogson", "Asinh") or not _f0_in_jy(second):
-                        continue
-                    if second.photcal.conversion_problems(mag_unit=magnitude_unit):
-                        continue
-                    ways.append(
-                        WayToJy(
-                            column,
-                            THROUGH_MAGNITUDE,
-                            (photdm, second),
-                            via=magnitude,
-                            label=(
-                                f"{kind} {name} to a magnitude, then {second_kind} "
-                                f"{_name(second, magnitude, second_index)} of {magnitude}"
-                            ),
-                        )
-                    )
     return ways
-
-
-def _magnitudes_with(volc, column: str) -> list[str]:
-    """Magnitude members of the measurements of a flux column."""
-    names: list[str] = []
-    for measurement in volc.measurements:
-        if column in measurement.values():
-            names += [name for name in measurement.columns(MAG) if name not in names]
-    return names
 
 
 def to_jy(volc, column: str, way: WayToJy | str | None = None) -> Calibrated:
@@ -263,15 +229,8 @@ def to_jy(volc, column: str, way: WayToJy | str | None = None) -> Calibrated:
     errors = None if error_column is None else volc.table[error_column].quantity
     if chosen.kind == AS_IS:
         value, error = values, errors
-    elif chosen.kind in (LINEAR, MAGNITUDE):
+    else:  # LINEAR or MAGNITUDE
         photcal = chosen.calibrations[0].photcal
         value = photcal.mag_to_flux(values)
         error = None if errors is None else photcal.mag_err_to_flux_err(values, errors)
-    else:
-        first, second = (photdm.photcal for photdm in chosen.calibrations)
-        magnitudes = first.flux_to_mag(values)
-        value = second.mag_to_flux(magnitudes)
-        error = None
-        if errors is not None:
-            error = second.mag_err_to_flux_err(magnitudes, first.flux_err_to_mag_err(values, errors))
     return Calibrated(value.to(u.Jy), None if error is None else error.to(u.Jy), chosen)
