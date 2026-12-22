@@ -62,6 +62,7 @@ from .measurement import Measurement, role_of_ucd
 from .model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from .votable_reader import extract_coosys, extract_photdm, extract_timesys
 from .votable_writer import write_vo_lightcurve
+from .ways_to_jy import Calibrated, WayToJy
 from .ephemeris import add_ephemeris_params
 from .interpretation import (
     apply_non_votable_heuristics,
@@ -96,6 +97,8 @@ __all__ = [
     "add_ephemeris_params",
     "VOLightCurve",
     "Measurement",
+    "WayToJy",
+    "Calibrated",
     "role_of_ucd",
     "ColumnLink",
     "PhotCal",

@@ -141,8 +141,9 @@ columns join the measurement of their source; marker `note_annotation` on the te
 that read Note-style files) done. Step 4a (`Asinh` and `LinearFlux`
 conversions, PhotDM 1.1 sections 3.6 and 3.7; `conversion_problems` by type)
 done; it fixes the finding of step 3 (a Gaia-like `g_flux` in e-/s with a
-`LinearFlux` group in Jy was reported as "not equivalent"). Next: 4b (client
-methods).
+`LinearFlux` group in Jy was reported as "not equivalent"). Step 4b
+(`calibrations_of`, `flags_of`, `ways_to_jy`, `to_jy` in `ways_to_jy.py`) done.
+Next: skvo_veb_2 branch, then part 2 (plugins).
 
 Where the changes go:
 

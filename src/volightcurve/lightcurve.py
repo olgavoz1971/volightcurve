@@ -598,6 +598,43 @@ class VOLightCurve:
             flux_unit=unit, flux_column_has_no_unit=unit is None
         )
 
+    def calibrations_of(self, column: str) -> list[dict]:
+        """Lists all calibrations of a column (type, identifier, group ID, description).
+
+        See ``ways_to_jy.calibrations_of``.
+        """
+        from volightcurve.ways_to_jy import calibrations_of
+
+        return calibrations_of(self, column)
+
+    def flags_of(self, column: str) -> list[str]:
+        """Lists the flag members of the measurements of a column; the client decides what they mean.
+
+        See ``ways_to_jy.flags_of``.
+        """
+        from volightcurve.ways_to_jy import flags_of
+
+        return flags_of(self, column)
+
+    def ways_to_jy(self, column: str) -> list:
+        """Lists every way from a column to a flux in Jy (``WayToJy``); nothing is chosen.
+
+        See ``ways_to_jy.ways_to_jy``.
+        """
+        from volightcurve.ways_to_jy import ways_to_jy
+
+        return ways_to_jy(self, column)
+
+    def to_jy(self, column: str, way=None):
+        """Converts a column to a flux in Jy with its error (``Calibrated``).
+
+        Without ``way`` the only way is used; with several ways it raises and lists them.
+        See ``ways_to_jy.to_jy``.
+        """
+        from volightcurve.ways_to_jy import to_jy
+
+        return to_jy(self, column, way)
+
     def calibration_problems(self) -> dict[str, list[str]]:
         """Checks every declared calibration link of the product. Never raises on data.
 
