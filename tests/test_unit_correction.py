@@ -43,6 +43,8 @@ def _votable(*, version: str | None = "1.4", column_unit: str = "electron.s-1",
         <RESOURCE type="results">
         <TIMESYS ID="ts" refposition="BARYCENTER" timeorigin="0" timescale="TCB"/>
         <GROUP ID="cal_flux" name="photcal" utype="PhotDM:PhotCal" ucd="phot">
+          <PARAM name="filterIdentifier" datatype="char" arraysize="*" value="GAIA/GAIA4.G"
+                 utype="photDM:PhotometryFilter.identifier"/>
           <PARAM name="zeroPointFlux" datatype="double" value="1.0" unit="{zero_point_unit}"
                  ucd="phot.flux;arith.zp" utype="photDM:PhotCal.zeroPoint.flux.value"/>
           <PARAM name="zeroPointReferenceMagnitude" datatype="double" value="20.0" unit="mag"

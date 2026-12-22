@@ -12,6 +12,7 @@ from fixtures_votable import annotate_vo_roles
 import pytest
 from astropy.table import Table
 from volightcurve import VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def test_volightcurve_write():
@@ -190,11 +191,12 @@ def test_write_votable_method_writes_the_calibration_of_the_instance():
     table["phot"] = np.array([12.5, 12.6])
     table["phot"].info.meta = {"ucd": "phot.mag;em.opt"}
     source = io.BytesIO()
+    table = annotate_vo_roles(table)
     write_vo_lightcurve(
         source,
-        annotate_vo_roles(table),
+        table,
         table_name="t",
-        calibrations={"phot": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]},
+        **declared(table, {"phot": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]}),
         refposition="BARYCENTER",
         timescale="TDB",
         timeorigin=2400000.5,
@@ -222,14 +224,16 @@ def test_table_params_are_written_as_given_and_duplicates_are_refused():
         {"name": "exptime", "value": "120.0", "datatype": "double", "unit": "s"},
     ]
     out = io.BytesIO()
+    table = annotate_vo_roles(table)
     write_vo_lightcurve(
         out,
-        annotate_vo_roles(table),
+        table,
         table_name="t",
         timeorigin=2400000.5,
         refposition="BARYCENTER",
         timescale="TDB",
         table_params=entries,
+        **declared(table),
     )
     text = out.getvalue().decode()
     assert re.search(r'name="source_id"[^>]*value="10655814178816"', text) or re.search(
@@ -240,22 +244,25 @@ def test_table_params_are_written_as_given_and_duplicates_are_refused():
     with pytest.raises(ValueError, match="already has a PARAM"):
         write_vo_lightcurve(
             io.BytesIO(),
-            annotate_vo_roles(table),
+            table,
             table_name="t",
             ra=1.0,
             table_params=[{"name": "ra", "value": "2.0", "datatype": "double"}],
+            **declared(table),
         )
     with pytest.raises(ValueError, match="needs a 'name' and a 'value'"):
         write_vo_lightcurve(
             io.BytesIO(),
-            annotate_vo_roles(table),
+            table,
             table_name="t",
             table_params=[{"name": "x"}],
+            **declared(table),
         )
 
 
-def test_writer_keeps_a_signal_to_noise_column_in_the_group_it_is_linked_to():
-    """As in Gaia DR4, where ``g_flux_over_error`` is in the group of ``g_flux``."""
+def test_signal_to_noise_with_the_calibration_of_its_flux_goes_to_the_measure_group_only():
+    """Gaia DR4 lists ``g_flux_over_error`` in the group of ``g_flux``; written, the ratio is
+    a member of the measure group, not of PHOTCAL (proposal 3.3; step 2d)."""
     from fixtures_votable import annotate_vo_roles
     from volightcurve import PhotCal, PhotDM, VOLightCurve
 
@@ -268,13 +275,15 @@ def test_writer_keeps_a_signal_to_noise_column_in_the_group_it_is_linked_to():
     table["SNR"].info.meta = {"ucd": "stat.snr;phot.flux"}
     photdm = PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))
     out = io.BytesIO()
+    table = annotate_vo_roles(table)
     write_vo_lightcurve(
-        out, annotate_vo_roles(table), table_name="t", timeorigin=2400000.5,
-        calibrations={"FLUX": [photdm], "SNR": [photdm]},
+        out, table, table_name="t", timeorigin=2400000.5,
+        **declared(table, {"FLUX": [photdm], "SNR": [photdm]}),
     )
     out.seek(0)
     volc = VOLightCurve(out, strict=True)
-    assert volc.columns_in_group("FLUX") == ["FLUX", "SNR"]
+    assert volc.columns_in_group("FLUX") == ["FLUX"]
+    assert dict(volc.measurements[0].members) == {"FLUX": "phot.flux", "SNR": "stat.snr;phot.flux", "obs_time": "time.epoch"}
     assert volc.calibration_problems() == {}
 
 
@@ -290,14 +299,15 @@ def test_writer_gives_no_photcal_group_to_a_non_measurement_column():
     table["snr"] = np.array([50.0, 51.0])
     table["snr"].info.meta = {"ucd": "stat.snr;phot.flux"}
     out = io.BytesIO()
+    table = annotate_vo_roles(table)
     write_vo_lightcurve(
         out,
-        annotate_vo_roles(table),
+        table,
         table_name="t",
         timeorigin=2400000.5,
-        calibrations={"mag": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]},
+        **declared(table, {"mag": [PhotDM(photcal=PhotCal(zp_mag=0.0, zp_flux=3631.0, zp_flux_unit="Jy"))]}),
     )
     text = out.getvalue().decode()
-    assert text.count("<GROUP ") == 1
-    assert re.findall(r'<FIELDref ref="([^"]+)"', text) == ["mag"]
+    assert text.count("<GROUP ") == 2  # PHOTCAL and measure
+    assert "snr" not in re.findall(r'<FIELDref ref="([^"]+)"', text)
     assert 'ucd="stat.snr;phot.flux"' in text

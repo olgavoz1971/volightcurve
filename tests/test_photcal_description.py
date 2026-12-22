@@ -8,6 +8,7 @@ import numpy as np
 from astropy.table import Table
 
 from volightcurve import PhotCal, PhotDM, PhotometryFilter, VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared
 
 FLUX_TEXT = "Official zero point for 1 e-/s; magnitudes differ from column mag by 0.0036."
 MAG_TEXT = "Archive magnitudes, processing passband version."
@@ -45,15 +46,16 @@ def _photdm(zp_flux, zp_flux_unit, zp_mag, description=None) -> PhotDM:
 
 def _write(photdms: dict) -> bytes:
     buf = io.BytesIO()
+    table = _table()
     write_vo_lightcurve(
         buf,
-        _table(),
+        table,
         "Description test",
         refposition="BARYCENTER",
         timescale="TCB",
         timeorigin=2455197.5,
         binary=False,
-        calibrations={name: [photdm] for name, photdm in photdms.items()},
+        **declared(table, {name: [photdm] for name, photdm in photdms.items()}),
     )
     return buf.getvalue()
 

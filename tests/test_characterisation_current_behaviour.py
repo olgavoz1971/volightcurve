@@ -43,6 +43,7 @@ from volightcurve.time_reference import (
     time_offset_to_absolute_jd,
 )
 from volightcurve.lightcurve import _gavo_votable_tree_from_source
+from declared_measurements import declared
 from fixtures_votable import annotate_vo_roles
 
 logger = logging.getLogger(__name__)
@@ -112,8 +113,17 @@ def _write_bytes(table: Table, **kwargs) -> bytes:
         bytes: VOTable document.
     """
     buffer = io.BytesIO()
-    write_vo_lightcurve(buffer, annotate_vo_roles(table), table_name="characterisation", **kwargs)
+    table = annotate_vo_roles(table)
+    if not _FLAT_ARGUMENTS & kwargs.keys():  # the flat route is gone in step 2d, commit 2
+        kwargs = {**kwargs, **declared(table, kwargs.get("calibrations"))}
+    write_vo_lightcurve(buffer, table, table_name="characterisation", **kwargs)
     return buffer.getvalue()
+
+
+_FLAT_ARGUMENTS = {
+    "filter_identifier", "zero_point_flux", "zero_point_flux_unit", "zero_point_ref_mag",
+    "magnitude_system", "effective_wavelength", "filter_name",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -354,7 +364,9 @@ def test_written_6_declared_scale_without_origin_is_dropped_with_a_warning(caplo
 
 def test_written_6_method_uses_the_time_system_of_the_instance():
     """Step 2: ``write_votable`` and the function agree; the instance values are written."""
-    volc = VOLightCurve.from_table(_mag_table())
+    table = _mag_table()
+    table.meta["FILTER"] = "V"  # a passband is needed to write photometry (decision D)
+    volc = VOLightCurve.from_table(table)
     volc.timesys = TimeSys(refposition="BARYCENTER", timeorigin=2400000.5, timescale="TDB")
     buffer = io.BytesIO()
     volc.write_votable(buffer, table_name="characterisation")
@@ -370,13 +382,14 @@ def test_written_6_no_magnitude_system_is_written_without_a_declaration():
     assert "magnitudeSystem" not in text
 
 
-def test_written_6_absent_calibration_still_gives_an_empty_photcal_group():
-    """Step 2: an empty calibration is a group with the column link and no value PARAMs."""
-    text = _write_bytes(_mag_table()).decode()
-    assert len(re.findall(r"<GROUP ", text)) == 1
-    group = re.search(r"<GROUP .*?</GROUP>", text, re.S).group(0)
-    assert "<PARAM" not in group
-    assert '<FIELDref ref="phot"' in group
+def test_written_6_value_without_a_passband_is_refused():
+    """Step 2d: no photometry without at least its passband (ticket, decision D); before,
+    an absent calibration was written as an empty group."""
+    from declared_measurements import declared_measurements
+
+    table = annotate_vo_roles(_mag_table())
+    with pytest.raises(ValueError, match="no calibration with a filter identifier or a filter name"):
+        write_vo_lightcurve(io.BytesIO(), table, table_name="t", measurements=declared_measurements(table))
 
 
 def test_written_6_absent_calibration_round_trip_stays_absent():
@@ -514,23 +527,6 @@ def test_units_check_units_of_a_curve_lists_only_findings():
     assert not volc.check_units()["photcal:phot:zeroPointFlux"].ok
 
 
-def test_written_flat_route_links_the_error_column_to_the_group():
-    """Step 2: a flux or magnitude error shares the group of the photometry (flat route).
-
-    The group lists its columns by FIELDref only; no FIELD/@ref points to it (decision E).
-    """
-    table = Table()
-    table["obs_time"] = np.array([1.0, 2.0])
-    table["mag"] = np.array([12.0, 12.1])
-    table["mag"].info.meta = {"ucd": "phot.mag;em.opt"}
-    table["mag_err"] = np.array([0.01, 0.01])
-    table["mag_err"].info.meta = {"ucd": "stat.error;phot.mag;em.opt"}
-    text = _write_bytes(table).decode()
-    assert re.findall(r"<FIELDref ref=\"([^\"]+)\"", text) == ["mag", "mag_err"]
-    group_id = re.search(r'<GROUP ID="([^"]+)"', text).group(1)
-    assert not re.search(rf'<FIELD [^>]*ref="{group_id}"', text)
-
-
 def _two_flux_table() -> Table:
     """Returns a table with two fluxes and their errors, with photometry UCDs.
 
@@ -549,6 +545,16 @@ def _two_flux_table() -> Table:
     return table
 
 
+def _two_flux_measurements() -> list:
+    """The two measurements of ``_two_flux_table``: each flux with its own error."""
+    from volightcurve import Measurement
+
+    return [
+        Measurement({name: "phot.flux", f"{name}_err": "stat.error;phot.flux", "obs_time": "time.epoch"})
+        for name in ("sap_flux", "pdcsap_flux")
+    ]
+
+
 def test_written_calibrations_one_group_per_distinct_calibration():
     """Step 2: columns that share a ``PhotDM`` share a group; others get their own."""
     table = _two_flux_table()
@@ -560,18 +566,21 @@ def test_written_calibrations_one_group_per_distinct_calibration():
         "pdcsap_flux": [other],
         "pdcsap_flux_err": [other],
     }
+    for photdm in (shared, other):
+        photdm.filter_name = "test band"
     buffer = io.BytesIO()
-    write_vo_lightcurve(buffer, table, table_name="t", calibrations=calibrations, timeorigin=0.0)
+    write_vo_lightcurve(buffer, table, table_name="t", timeorigin=0.0, calibrations=calibrations,
+                        measurements=_two_flux_measurements())
     text = buffer.getvalue().decode()
-    groups = re.findall(r"<GROUP .*?</GROUP>", text, re.S)
+    groups = re.findall(r'<GROUP [^>]*name="PHOTCAL".*?</GROUP>', text, re.S)
     assert len(groups) == 2
-    assert groups[0].count("<FIELDref") == 2
-    assert groups[1].count("<FIELDref") == 2
+    assert groups[0].count("<FIELDref") == 1  # values only: the errors are in the measure groups
+    assert groups[1].count("<FIELDref") == 1
     assert re.search(r'name="referenceMagnitude"[^>]*value="20', groups[0])
     assert re.search(r'name="referenceMagnitude"[^>]*value="0', groups[1])  # PhotDM default
     assert "magnitudeSystem" not in text
     volc = VOLightCurve(io.BytesIO(buffer.getvalue()))
-    assert volc.calibration_of("sap_flux_err") is volc.calibration_of("sap_flux")
+    assert volc.calibration_of("sap_flux_err") is None  # converted through its value
     assert volc.calibration_of("pdcsap_flux").photcal.zp_flux.value == pytest.approx(2.0)
     assert volc.calibration_of("sap_flux").photcal.zp_flux.value == pytest.approx(1.0)
 
@@ -580,12 +589,15 @@ def test_written_calibrations_unlisted_error_column_stays_unlinked():
     """Step 2: an error column that no ``PhotDM`` names is not linked to any group."""
     table = _two_flux_table()
     photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1"))
+    photdm.filter_name = "test band"
     buffer = io.BytesIO()
     write_vo_lightcurve(
-        buffer, table, table_name="t", calibrations={"sap_flux": [photdm], "pdcsap_flux": [photdm]}
+        buffer, table, table_name="t", calibrations={"sap_flux": [photdm], "pdcsap_flux": [photdm]},
+        measurements=_two_flux_measurements(),
     )
     text = buffer.getvalue().decode()
-    assert re.findall(r"<FIELDref ref=\"([^\"]+)\"", text) == ["sap_flux", "pdcsap_flux"]
+    photcal = re.search(r'<GROUP [^>]*name="PHOTCAL".*?</GROUP>', text, re.S).group(0)
+    assert re.findall(r"<FIELDref ref=\"([^\"]+)\"", photcal) == ["sap_flux", "pdcsap_flux"]
     assert not re.search(r'name="sap_flux_err"[^>]*ref=', text)
 
 
@@ -860,7 +872,9 @@ def test_core_import_does_not_need_gavo():
         "import numpy as np, io\n"
         "t = Table(); t['obs_time'] = np.array([1.0]); t['phot'] = np.array([2.0])\n"
         "t['obs_time'].info.meta = {'ucd': 'time.epoch'}; t['phot'].info.meta = {'ucd': 'phot.mag'}\n"
-        "volightcurve.write_vo_lightcurve(io.BytesIO(), t, table_name='x')\n"
+        "m = volightcurve.Measurement({'phot': 'phot.mag', 'obs_time': 'time.epoch'})\n"
+        "c = volightcurve.PhotDM(); c.filter_name = 'test band'\n"
+        "volightcurve.write_vo_lightcurve(io.BytesIO(), t, table_name='x', measurements=[m], calibrations={'phot': [c]})\n"
         "print('ok')\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
@@ -977,7 +991,7 @@ def test_described_sentences_survive_next_to_narrative_comments_in_every_format(
     from volightcurve.io import write_lightcurve
 
     table = _dat_table_with_comments()
-    table.meta["comments"] = ["JD0 = 2450000", "Observed at Site X."]
+    table.meta["comments"] = ["JD0 = 2450000", "FILTER = V", "Observed at Site X."]
     volc = VOLightCurve.from_table(table)
     for fmt in ("votable", "dat", "csv", "ecsv"):
         out = write_lightcurve(volc, fmt)

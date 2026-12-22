@@ -6,6 +6,7 @@ import pytest
 from astropy.table import Table
 
 from volightcurve import PhotCal, PhotDM, PhotometryFilter, VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def test_hub_filter_is_the_calibration_filter():
@@ -46,7 +47,7 @@ def test_reference_magnitude_is_written_with_the_photdm_11_name_and_read_back():
     table["mag"].info.meta = {"ucd": "phot.mag"}
     photdm = PhotDM(photcal=PhotCal(zp_flux=3631.0, zp_flux_unit="Jy", zp_mag=0.0, mag_sys="AB"))
     buffer = io.BytesIO()
-    write_vo_lightcurve(buffer, table, "t", timescale="TDB", timeorigin=0.0, calibrations={"mag": [photdm]})
+    write_vo_lightcurve(buffer, table, "t", timescale="TDB", timeorigin=0.0, **declared(table, {"mag": [photdm]}))
     text = buffer.getvalue().decode()
     assert "photDM:PhotCal.zeroPoint.referenceMagnitude.value" in text
     assert "referenceMagnitudeValue" not in text

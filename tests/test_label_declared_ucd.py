@@ -92,7 +92,7 @@ def test_a_column_without_ucd_is_guessed_and_marked():
 
 def test_guessed_dat_label_is_declared_after_a_votable_round_trip():
     """Why ``meta.id`` is stored: the export carries the guess, so re-reading finds it."""
-    payload = "# JD0 = 0\n# jd mag mag_err plate\n" + "".join(
+    payload = "# JD0 = 0\n# FILTER = V\n# jd mag mag_err plate\n" + "".join(
         f"{2459000.0 + i} {12.0 + 0.01 * i} 0.01 {'A' if i % 2 else 'B'}\n"
         for i in range(N_ROWS)
     )

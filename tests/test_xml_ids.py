@@ -12,6 +12,7 @@ from astropy.table import Table
 
 from volightcurve import PhotCal, PhotDM, PhotometryFilter, VOLightCurve, write_vo_lightcurve
 from volightcurve.votable_writer import _drop_made_up_ids
+from declared_measurements import declared
 
 
 def photdm(band):
@@ -29,7 +30,7 @@ def written(**options) -> bytes:
         table[name].unit, table[name].meta["ucd"] = unit, ucd
     buffer = io.BytesIO()
     write_vo_lightcurve(buffer, table, "two bands", timescale="UTC", refposition="TOPOCENTER", timeorigin=0.0,
-                        binary=False, calibrations={"b": [photdm("B")], "v": [photdm("V")]}, **options)
+                        binary=False, **declared(table, {"b": [photdm("B")], "v": [photdm("V")]}), **options)
     return buffer.getvalue()
 
 

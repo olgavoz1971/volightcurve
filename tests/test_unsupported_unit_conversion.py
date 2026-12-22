@@ -10,6 +10,7 @@ import pytest
 from astropy.table import Column, Table
 
 from volightcurve import PhotCal, PhotDM, PhotometryFilter, read_lightcurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def _tess_like_payload(zero_point_unit: str = "count/s") -> bytes:
@@ -30,7 +31,7 @@ def _tess_like_payload(zero_point_unit: str = "count/s") -> bytes:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, t, "x", timeorigin=0.0, timescale="TDB", refposition="BARYCENTER",
-        binary=False, calibrations={"flux": [photdm], "flux_err": [photdm]},
+        binary=False, **declared(t, {"flux": [photdm], "flux_err": [photdm]}),
     )
     return buffer.getvalue()
 

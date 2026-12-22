@@ -8,6 +8,7 @@ import pytest
 from astropy.table import Column, Table
 
 from volightcurve import astropy_time_scale, read_lightcurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def _lightcurve(origin, scale="TDB", values=(10.0, 11.0), epoch=None):
@@ -19,7 +20,7 @@ def _lightcurve(origin, scale="TDB", values=(10.0, 11.0), epoch=None):
     t["mag"].info.meta = {"ucd": "phot.mag"}
     buffer = io.BytesIO()
     write_vo_lightcurve(buffer, t, "x", timeorigin=origin, timescale=scale,
-                        refposition="BARYCENTER", binary=False, epoch=epoch)
+                        refposition="BARYCENTER", binary=False, epoch=epoch, **declared(t))
     return read_lightcurve(io.BytesIO(buffer.getvalue()), filename="x.vot")
 
 

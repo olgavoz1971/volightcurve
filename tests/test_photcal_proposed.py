@@ -7,6 +7,7 @@ import pytest
 from astropy.table import Column, Table
 
 from volightcurve import PhotCal, PhotDM, VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def _volc():
@@ -36,8 +37,8 @@ def test_writer_refuses_a_calibration_that_is_not_a_list():
 
 def _write(calibrations, table=None) -> str:
     buf = io.BytesIO()
-    write_vo_lightcurve(buf, (table or _volc().table), "t", timeorigin=0.0, binary=False,
-                        calibrations=calibrations)
+    table = table or _volc().table
+    write_vo_lightcurve(buf, table, "t", timeorigin=0.0, binary=False, **declared(table, calibrations))
     return buf.getvalue().decode()
 
 

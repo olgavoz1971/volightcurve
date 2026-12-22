@@ -22,6 +22,7 @@ import pytest
 from astropy.table import Table
 
 from volightcurve import PhotCal, PhotDM, write_vo_lightcurve
+from declared_measurements import declared
 from volightcurve.vo_unit_codec import quoted_vounit_text, quoted_vounit_text_from_text
 
 QUOTED = "'electron'.s**-1"
@@ -81,7 +82,7 @@ def _write(column_unit, zero_point_unit) -> bytes:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, table, "quoting", refposition="BARYCENTER", timescale="TCB",
-        timeorigin=2455197.5, binary=False, calibrations={"flux": [PhotDM(photcal=photcal)]},
+        timeorigin=2455197.5, binary=False, **declared(table, {"flux": [PhotDM(photcal=photcal)]}),
     )
     return buffer.getvalue()
 

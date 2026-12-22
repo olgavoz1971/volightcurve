@@ -90,7 +90,7 @@ def _gaia_like():
     import numpy as np
     from astropy.table import Column, Table
 
-    from volightcurve import LinearFluxZeroPoint, PhotCal, PhotDM
+    from volightcurve import LinearFluxZeroPoint, PhotCal, PhotDM, PhotometryFilter
 
     table = Table([
         Column(np.arange(2.0), name="g_obs_time", meta={"ucd": "time.epoch"}),
@@ -100,12 +100,16 @@ def _gaia_like():
         Column([False, True], name="rejected", meta={"ucd": "meta.code.status"}),
     ])
 
+    band = PhotometryFilter(filter_id="GAIA/GAIA4.G")
+
     def pogson(ref, identifier):
-        return PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1", zp_mag=ref, identifier=identifier))
+        return PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="electron.s-1", zp_mag=ref, identifier=identifier),
+                      photometry_filter=band)
 
     # Identifiers in PhotDM's suggested syntax, which is not an XML ID (made up for the test).
     linear = PhotDM(photcal=PhotCal(identifier="GAIA/GAIA4.G/Jy", zero_point=LinearFluxZeroPoint(
-        zp_flux=3328.164, zp_flux_unit="Jy", zp_mag=1.77615e10, zp_mag_unit="electron.s-1")))
+        zp_flux=3328.164, zp_flux_unit="Jy", zp_mag=1.77615e10, zp_mag_unit="electron.s-1")),
+        photometry_filter=band)
     calibrations = {"g_flux": [pogson(25.6237, "GAIA/GAIA4.G/Vega/v3.4"),
                                pogson(25.6273, "GAIA/GAIA4.G/Vega/v3.5"), linear]}
     flux = Measurement({"g_flux": "phot.flux", "g_flux_error": "stat.error;phot.flux",

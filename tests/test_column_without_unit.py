@@ -6,6 +6,7 @@ import pytest
 from astropy.table import Table
 
 from volightcurve import PhotCal, PhotDM, PhotCalError, VOLightCurve, write_vo_lightcurve
+from declared_measurements import declared
 
 
 def _issued_flux_without_unit() -> VOLightCurve:
@@ -22,7 +23,7 @@ def _issued_flux_without_unit() -> VOLightCurve:
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer, table, "t", timescale="TDB", timeorigin=0.0, refposition="BARYCENTER",
-        calibrations={"flux": [photdm]},
+        **declared(table, {"flux": [photdm]}),
     )
     return VOLightCurve(io.BytesIO(buffer.getvalue()), strict=True)
 

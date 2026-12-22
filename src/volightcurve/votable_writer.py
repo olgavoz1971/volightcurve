@@ -357,10 +357,14 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
     Raises:
         TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
         ValueError: When a measurement breaks its rules or names a column that is not in
-            the table; when a column that is not an error, ratio, time or flag has a
-            calibration but is the value of no measurement; when a column has several
-            calibrations and their ``PhotCal.identifier`` values are missing or not
-            all different (ticket, decision C).
+            the table; when a flux or magnitude column (by its UCD) is the value of no
+            measurement; when a column that is not a value has a calibration (a PHOTCAL
+            group calibrates values, proposal 3.3), unless it is an error, systematic
+            error or ratio whose calibrations are all those of its value (then they are
+            not written); when a value has no calibration
+            with a filter identifier or filter name (ticket, decision D); when a column
+            has several calibrations and their ``PhotCal.identifier`` values are missing
+            or not all different (ticket, decision C).
     """
     from volightcurve.measurement import FLUX, MAG, OF_VALUE_ROLES, TIME, FLAG, role_of_ucd
 
@@ -388,20 +392,54 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
         meta = getattr(table[name].info, "meta", None) or {}
         return role_of_ucd(str(meta.get("ucd") or ""))
 
+    undeclared = [name for name in field_names if column_role(name) in (FLUX, MAG) and name not in value_roles]
+    if undeclared:
+        raise ValueError(
+            f"Columns {undeclared} are flux or magnitude columns but the value of no "
+            "measurement: declare their measurements (proposal 3.2; ticket, decision on "
+            "plugins). The writer builds none by itself."
+        )
+    def owner_in_a_measurement(name):
+        """The value an error, systematic error or ratio belongs to, by its measurement."""
+        for measurement in measurements:
+            if name in measurement.members and measurement.role(name) in OF_VALUE_ROLES:
+                owner = measurement.owner_of(name)
+                if owner is not None:
+                    return owner
+        return None
+
     for name, photdms in calibrations.items():
-        if photdms and name not in value_roles and column_role(name) not in (*OF_VALUE_ROLES, TIME, FLAG):
-            raise ValueError(
-                f"Column {name!r} has a calibration but is the value of no measurement; "
-                "declare its measurement, or remove its calibration."
-            )
+        if not photdms or name in value_roles:
+            continue
+        # An error with the calibrations of its value says nothing new (the Note lists it
+        # in the PHOTCAL group): it is not written, since an error is converted through
+        # its value (proposal 3.3). Any other calibration of a non-value is refused.
+        owner = owner_in_a_measurement(name)
+        own = calibrations.get(owner) or [] if owner is not None else []
+        if owner is not None and all(any(p is q for q in own) for p in photdms):
+            continue
+        raise ValueError(
+            f"Column {name!r} has a calibration but is the value of no measurement. A "
+            "PHOTCAL group calibrates values (proposal 3.3): give calibrations for values "
+            "only; an error is converted through its value, and may carry only the "
+            "calibrations of that value."
+        )
+
+    def has_passband(photdm):
+        return bool(photdm.filter_id or photdm.filter_name)
+
+    no_passband = [
+        name for name in values if not any(has_passband(p) for p in calibrations.get(name) or [])
+    ]
+    if no_passband:
+        raise ValueError(
+            f"Values {no_passband} have no calibration with a filter identifier or a filter "
+            "name: photometry needs at least its passband (ticket, decision D)."
+        )
 
     groups: dict[int, tuple[object, list[str]]] = {}
-    unmapped: list[str] = []
     for name in values:
-        photdms = calibrations.get(name) or []
-        if not photdms and value_roles[name] in (FLUX, MAG):
-            unmapped.append(name)
-        for photdm in photdms:
+        for photdm in calibrations.get(name) or []:
             groups.setdefault(id(photdm), (photdm, []))[1].append(name)
 
     def identifier_of(photdm):
@@ -428,9 +466,6 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
         group_id = _unique_id(base, used)
         used.add(group_id)
         specs.append((group_id, _photcal_params_from_photdm(photdm), columns))
-    if unmapped:
-        group_id = _unique_id(f"photcal_{unmapped[0]}", used)
-        specs.append((group_id, _photcal_params_from_photdm(PhotDM()), unmapped))
     return specs
 
 
@@ -856,7 +891,7 @@ def write_vo_lightcurve(
             "or assign the UCDs first."
         )
 
-    if measurements:
+    if not flat_given:
         group_specs = _proposed_photcal_group_specs(
             calibrations or {}, measurements, [f.name for f in tab.fields], t_out
         )
@@ -898,7 +933,7 @@ def write_vo_lightcurve(
 
     for group_id, params, columns in group_specs:
         _append_photcal_group(vot_file, res, tab, group_id, params, columns)
-    if measurements:
+    if not flat_given:
         _append_measure_groups(vot_file, res, tab, measurements)
 
     # Table-level optional metadata PARAMs

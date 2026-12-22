@@ -18,6 +18,7 @@ import astropy.units as u
 import numpy as np
 
 from volightcurve import VOLightCurve
+from declared_measurements import declared_measurements
 
 GAIA_FLUX_UNIT = "&apos;electron&apos;.s**-1"
 
@@ -61,6 +62,7 @@ def _votable(*, version: str = "1.4", zp_unit: str | None = GAIA_FLUX_UNIT,
 
 def _written_zero_point_unit(volc: VOLightCurve) -> str | None:
     buffer = io.BytesIO()
+    volc.measurements = declared_measurements(volc.table)  # read strictly: none were built
     volc.write_votable(buffer, "t")
     text = buffer.getvalue().decode()
     start = text.index('name="zeroPointFlux"')
