@@ -228,7 +228,10 @@ class PhotCal:
         """Lists why this calibration cannot convert magnitude and flux.
 
         Inserts no zero-point flux. The reference magnitude may be the PhotDM default
-        (see the class docstring).
+        (see the class docstring). For ``LinearFlux`` (PhotDM 1.1, section 3.7) the
+        magnitude arguments stand for PhotDM's measurement ``m``, the calibrated column
+        in the unit of the measurement of reference; the flux arguments for the flux in
+        the unit of the zero-point flux.
 
         Args:
             flux_unit: Flux column unit when a flux Quantity is in play.
@@ -239,7 +242,7 @@ class PhotCal:
         Returns:
             list[str]: Empty when conversion may proceed.
         """
-        from volightcurve.photcal_check import inspect_conversion_photcal
+        from volightcurve.photcal_check import inspect_conversion_photcal, inspect_linear_flux_photcal
 
         zp = self.zero_point
         if zp.type_word is None:
@@ -249,6 +252,27 @@ class PhotCal:
             ]
         zp_flux = None if zp._zp_flux is None else zp._zp_flux.value
         zp_mag = None if zp._zp_mag is None else zp._zp_mag.value
+        if zp.type_word == "LinearFlux":
+            # PhotDM 1.1, 3.7: the calibrated column is the measurement m, in the unit of mR.
+            return inspect_linear_flux_photcal(
+                zp_flux=zp_flux,
+                zp_flux_unit=zp._zp_flux_unit_text,
+                zp_flux_unit_unparsed=bool(zp._zp_flux_unit_unparsed),
+                reference=zp_mag,
+                reference_unit=zp._zp_mag_unit_text,
+                reference_unit_unparsed=bool(zp._zp_mag_unit_unparsed),
+                reference_unit_missing=bool(getattr(zp, "reference_unit_missing", False)),
+                measurement_unit=mag_unit,
+                flux_unit=flux_unit,
+                measurement_column_has_no_unit=mag_column_has_no_unit,
+                flux_column_has_no_unit=flux_column_has_no_unit,
+            )
+        asinh_problems = []
+        if zp.type_word == "Asinh" and getattr(zp, "softening_parameter", None) is None:
+            asinh_problems = [
+                "The asinh zero point has no softening parameter; PhotDM 1.1 gives it no "
+                "default, so nothing is converted."
+            ]
         # Judge the unit the conversion uses: the one the zero-point value carries, not
         # its text parsed again (a reader parses the text in the file's own syntax).
         zp_flux_unit = zp._zp_flux_unit_text
@@ -259,7 +283,7 @@ class PhotCal:
             and zp._zp_flux.unit != u.dimensionless_unscaled
         ):
             zp_flux_unit = zp._zp_flux.unit
-        return inspect_conversion_photcal(
+        return asinh_problems + inspect_conversion_photcal(
             zp_flux=zp_flux,
             zp_mag=zp_mag,
             zp_flux_unit=zp_flux_unit,

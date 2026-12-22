@@ -21,10 +21,8 @@ def test_round_trip_keeps_measurements_calibrations_and_identifiers():
     read = volc.calibrations["g_flux"]
     assert [p.photcal.identifier for p in read] == [p.photcal.identifier for p in calibrations["g_flux"]]
     assert [p.photcal.zero_point.type_word for p in read] == ["Pogson", "Pogson", "LinearFlux"]
-    # Only the LinearFlux unit check of conversion_problems, known and left to step 4.
-    assert volc.calibration_problems() == {
-        "g_flux": ["Flux column unit (electron / s) is not equivalent to the zero-point flux unit (Jy)."]
-    }
+    # Step 4a: the LinearFlux group calibrates the column in e-/s as PhotDM's measurement.
+    assert volc.calibration_problems() == {}
 
 
 def _with_measure_group(fieldrefs: str) -> str:

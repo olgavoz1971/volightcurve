@@ -4,7 +4,8 @@ Structure follows IVOA PhotDM as reflected by the modelinstanceinvot client:
 https://github.com/ivoa/modelinstanceinvot-code/blob/merge-syntax/python/client/photdm/photcal.py
 
 Callers use ``PhotCal`` as the façade. Scale-specific magnitude↔flux maths
-live on ``ZeroPoint`` subtypes (``PogsonZeroPoint``, stubs for Asinh/Linear).
+live on ``ZeroPoint`` subtypes (``PogsonZeroPoint``, ``AsinhZeroPoint``,
+``LinearFluxZeroPoint``; PhotDM 1.1, sections 3.5-3.7).
 """
 
 from __future__ import annotations
@@ -355,12 +356,15 @@ class PogsonZeroPoint(ZeroPoint):
 
 
 class AsinhZeroPoint(ZeroPoint):
-    """photDM:AsinhZeroPoint stub -- softening parameter reserved for luptitudes.
+    """photDM:AsinhZeroPoint -- asinh magnitudes (luptitudes), PhotDM 1.1 section 3.6.
 
-    Conversion methods are not implemented yet (Phase 5 stub only).
+    ``m = mR - (2.5 / ln 10) * (asinh(f / (2 b f0)) + ln b)`` (Eq. 29) and its inverse
+    ``f = f0 * 10**(-(m - mR)/2.5) * (1 - b**2 * 10**(2 (m - mR)/2.5))`` (Eq. 28), with the
+    zero-point flux f0, the reference magnitude mR (default 0) and the softening
+    parameter b, which has no default: without it nothing is converted.
 
     Args:
-        softening_parameter: Asinh softening (luptitude) parameter.
+        softening_parameter: Asinh softening (luptitude) parameter b, dimensionless.
         **kwargs: Forwarded to ``ZeroPoint``.
     """
 
@@ -372,27 +376,83 @@ class AsinhZeroPoint(ZeroPoint):
         super().__init__(**kwargs)
         self.softening_parameter = softening_parameter
 
+    def _b(self) -> float:
+        if self._zp_flux is None or self._zp_mag is None:
+            raise ValueError(
+                "The asinh zero point needs its zero-point flux and its reference magnitude."
+            )
+        if self.softening_parameter is None:
+            raise ValueError(
+                "The asinh zero point has no softening parameter; PhotDM 1.1 gives it no "
+                "default, so nothing is converted."
+            )
+        return float(getattr(self.softening_parameter, "value", self.softening_parameter))
+
     def mag_to_flux(self, mag):
-        """Asinh mag→flux is not implemented yet."""
-        raise NotImplementedError(
-            "AsinhZeroPoint.mag_to_flux is not implemented yet "
-            "(luptitude / asinh scale reserved)"
+        """Converts an asinh magnitude to flux (PhotDM 1.1, Eq. 28).
+
+        Args:
+            mag: Magnitude Quantity.
+
+        Returns:
+            Flux Quantity in the zero-point flux unit; negative for fluxes below zero.
+        """
+        b = self._b()
+        delta = (_quantity_in_unit(u.Quantity(mag), self._zp_mag.unit, "magnitude column") - self._zp_mag).to_value(
+            self._zp_mag.unit
         )
+        return self._zp_flux * 10 ** (-delta / 2.5) * (1.0 - b**2 * 10 ** (2.0 * delta / 2.5))
 
     def flux_to_mag(self, flux):
-        """Asinh flux→mag is not implemented yet."""
-        raise NotImplementedError(
-            "AsinhZeroPoint.flux_to_mag is not implemented yet "
-            "(luptitude / asinh scale reserved)"
+        """Converts flux to an asinh magnitude (PhotDM 1.1, Eq. 29).
+
+        Args:
+            flux: Flux Quantity; zero and negative values are allowed.
+
+        Returns:
+            Magnitude Quantity.
+        """
+        b = self._b()
+        ratio = (_quantity_in_unit(u.Quantity(flux), self._zp_flux.unit, "flux column") / self._zp_flux).to_value(
+            u.dimensionless_unscaled
         )
+        return self._zp_mag - (2.5 / np.log(10.0)) * (np.arcsinh(ratio / (2.0 * b)) + np.log(b)) * self._zp_mag.unit
+
+    def mag_err_to_flux_err(self, mag, mag_err):
+        """Propagates σ_m to σ_F: ``σ_F = (ln 10 / 2.5) * sqrt(F**2 + (2 b f0)**2) * σ_m``.
+
+        First order, the inverse of ``flux_err_to_mag_err`` (derived from Eq. 29).
+
+        Args:
+            mag: Magnitude Quantity.
+            mag_err: Magnitude uncertainty Quantity.
+
+        Returns:
+            Flux uncertainty Quantity in the zero-point flux unit.
+        """
+        b = self._b()
+        flux = self.mag_to_flux(mag)
+        sigma_m = _quantity_in_unit(u.Quantity(mag_err), self._zp_mag.unit, "magnitude error").to_value(self._zp_mag.unit)
+        return (np.log(10.0) / 2.5) * np.sqrt(flux**2 + (2.0 * b * self._zp_flux) ** 2) * np.abs(sigma_m)
 
     def flux_err_to_mag_err(self, flux, flux_err):
-        """Asinh σ_F→σ_m is not implemented yet (it needs the softening and F0)."""
-        raise NotImplementedError(
-            "AsinhZeroPoint.flux_err_to_mag_err is not implemented yet: asinh "
-            "magnitude errors need the flux, the softening parameter and the "
-            "zero-point flux"
-        )
+        """Propagates σ_F to σ_m: ``σ_m = (2.5 / ln 10) * σ_F / sqrt(F**2 + (2 b f0)**2)``.
+
+        First order, derived from Eq. 29 (the annotation proposal, section 3.3). The flux
+        and its error are taken in the zero-point flux unit.
+
+        Args:
+            flux: Flux Quantity.
+            flux_err: Flux uncertainty Quantity.
+
+        Returns:
+            Magnitude uncertainty Quantity in the reference magnitude unit.
+        """
+        b = self._b()
+        f = _quantity_in_unit(u.Quantity(flux), self._zp_flux.unit, "flux column").to_value(self._zp_flux.unit)
+        sigma_f = _quantity_in_unit(u.Quantity(flux_err), self._zp_flux.unit, "flux error").to_value(self._zp_flux.unit)
+        f0 = self._zp_flux.to_value(self._zp_flux.unit)
+        return (2.5 / np.log(10.0)) * np.abs(sigma_f) / np.sqrt(f**2 + (2.0 * b * f0) ** 2) * self._zp_mag.unit
 
     def snr_to_mag_err(self, snr):
         """Refuses: an asinh magnitude error cannot come from the SNR alone."""
@@ -404,15 +464,103 @@ class AsinhZeroPoint(ZeroPoint):
 
 
 class LinearFluxZeroPoint(ZeroPoint):
-    """photDM:LinearFluxZeroPoint stub -- conversion not implemented yet."""
+    """photDM:LinearFluxZeroPoint -- a linear relation, PhotDM 1.1 section 3.7.
+
+    ``f = f0 * m / mR`` (Eq. 30) and ``m = mR * f / f0`` (Eq. 31). Here ``m`` is "the
+    relative observed measurement", in the unit of the calibrated column (for example a
+    flux in e-/s); ``f`` is the flux in the unit of the zero-point flux f0 (for example
+    Jy); ``mR`` is the measurement of reference, held in ``zp_mag`` and given in the unit
+    of the column. PhotDM's default for mR is 1 in the unit of the column: it is used by
+    ``mag_to_flux``, which knows the column; ``flux_to_mag`` needs a declared mR, because
+    the unit of the result would be unknown. A declared mR without a unit is kept
+    dimensionless and reported by ``PhotCal.conversion_problems``.
+
+    The method names follow PhotDM (``getFluxFromMagnitude``): ``mag_to_flux`` takes the
+    measurement ``m``, whatever its kind.
+    """
 
     dmtype = "photdm:LinearFluxZeroPoint"
     type_word = "LinearFlux"
 
+    def __init__(self, zp_flux=None, zp_flux_unit=None, zp_mag=None, zp_mag_unit=None, declared_type=None):
+        super().__init__(
+            zp_flux=zp_flux, zp_flux_unit=zp_flux_unit, zp_mag=zp_mag, zp_mag_unit=zp_mag_unit,
+            declared_type=declared_type,
+        )
+        # The base class reads a reference without a unit as a magnitude; here it is not one.
+        self.reference_unit_missing = (
+            zp_mag is not None and not isinstance(zp_mag, u.Quantity) and not zp_mag_unit
+        )
+        if self.reference_unit_missing:
+            self._zp_mag = zp_mag * u.dimensionless_unscaled
+            self._zp_mag_unit_text = None
+
+    def _reference(self, measurement):
+        if self._zp_mag is not None:
+            return self._zp_mag
+        return 1.0 * u.Quantity(measurement).unit  # PhotDM 1.1, 3.7.1: default 1
+
     def mag_to_flux(self, mag):
-        """Linear flux zero-point mag→flux is not implemented yet."""
-        raise NotImplementedError("LinearFluxZeroPoint.mag_to_flux is not implemented yet")
+        """Converts the measurement to flux: ``f = f0 * m / mR`` (PhotDM 1.1, Eq. 30).
+
+        Args:
+            mag: The measurement ``m`` (Quantity in the unit of mR).
+
+        Returns:
+            Flux Quantity in the zero-point flux unit.
+        """
+        reference = self._reference(mag)
+        m = _quantity_in_unit(u.Quantity(mag), reference.unit, "measurement column")
+        return self._zp_flux * (m / reference).to_value(u.dimensionless_unscaled)
+
+    def _declared_reference(self):
+        if self._zp_mag is None:
+            raise ValueError(
+                "The linear zero point has no measurement of reference (referenceMagnitude); "
+                "its default 1 is in the unit of the measurement, which a flux does not tell."
+            )
+        return self._zp_mag
 
     def flux_to_mag(self, flux):
-        """Linear flux zero-point flux→mag is not implemented yet."""
-        raise NotImplementedError("LinearFluxZeroPoint.flux_to_mag is not implemented yet")
+        """Converts flux to the measurement: ``m = mR * f / f0`` (PhotDM 1.1, Eq. 31).
+
+        Args:
+            flux: Flux Quantity in a unit of the zero-point flux.
+
+        Returns:
+            The measurement, a Quantity in the unit of mR.
+        """
+        reference = self._declared_reference()
+        f = _quantity_in_unit(u.Quantity(flux), self._zp_flux.unit, "flux column")
+        return reference * (f / self._zp_flux).to_value(u.dimensionless_unscaled)
+
+    def mag_err_to_flux_err(self, mag, mag_err):
+        """Propagates the measurement error: ``σ_f = f0 * σ_m / mR`` (the relative error is kept).
+
+        Args:
+            mag: The measurement (not used; kept for the common signature).
+            mag_err: Its uncertainty, a Quantity in the unit of mR.
+
+        Returns:
+            Flux uncertainty Quantity in the zero-point flux unit.
+        """
+        return np.abs(self.mag_to_flux(mag_err))
+
+    def flux_err_to_mag_err(self, flux, flux_err):
+        """Propagates the flux error: ``σ_m = mR * σ_f / f0`` (the relative error is kept).
+
+        Args:
+            flux: Flux (not used; kept for the common signature).
+            flux_err: Flux uncertainty Quantity.
+
+        Returns:
+            Uncertainty of the measurement, in the unit of mR.
+        """
+        return np.abs(self.flux_to_mag(flux_err))
+
+    def snr_to_mag_err(self, snr):
+        """Refuses: a linear error from the ratio alone needs the measurement (σ = m / SNR)."""
+        raise NotImplementedError(
+            "a linear measurement error cannot be derived from the signal-to-noise ratio "
+            "alone: it is the measurement divided by the ratio"
+        )

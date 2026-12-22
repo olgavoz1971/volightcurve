@@ -588,7 +588,9 @@ class VOLightCurve:
         if photdm is None or photdm.photcal is None:
             return [f"Column {column!r} has no photometric calibration (photcal)."]
         unit = self.table[column].unit
-        if column in self.get_mag_colnames():
+        # A linear zero point calibrates the column as PhotDM's measurement m (3.7).
+        linear = photdm.photcal.zero_point.type_word == "LinearFlux"
+        if linear or column in self.get_mag_colnames():
             return photdm.photcal.conversion_problems(
                 mag_unit=unit, mag_column_has_no_unit=unit is None
             )
@@ -663,7 +665,8 @@ class VOLightCurve:
                 )
                 continue
             unit = self.table[column].unit
-            if column in mag_like:
+            linear = photdm.photcal.zero_point.type_word == "LinearFlux"  # the column is PhotDM's m
+            if column in mag_like or (linear and column in flux_like):
                 problems = photdm.photcal.conversion_problems(
                     mag_unit=unit, mag_column_has_no_unit=unit is None
                 )

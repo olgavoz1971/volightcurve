@@ -71,6 +71,11 @@ Model, decided (2026-12-21):
   the same measurement, then its Jy calibration).
 - `to_jy(column, way=None)`: without `way`, it uses the only way and reports
   which; with several ways it fails and lists them.
+- Decided 2026-12-22: every method of this kind (`to_jy` and the like) returns
+  the calibrated value and its error, when the measurement has one.
+  `ways_to_jy` returns all ways honestly, also the route through the magnitude
+  when a `LinearFlux` group exists; then `to_jy` without `way` fails and lists
+  them.
 
 Writer (step 2), decided (2026-12-21):
 
@@ -133,11 +138,11 @@ ratios go to the measure group only, their owner's calibrations are not written;
 tests declare measurements through `tests/declared_measurements.py`) done. Step 2d
 commit 2 (the flat calibration arguments and the old layout removed; converted
 columns join the measurement of their source; marker `note_annotation` on the tests
-that read Note-style files) done. Next: 4. Found in step 3, for step 4:
-`PhotCal.conversion_problems` checks a flux column against the zero-point flux
-unit also for `LinearFlux`, where the column must match the reference value's
-unit (Jy is the result): a Gaia-like `g_flux` in e-/s with a `LinearFlux` group
-in Jy is reported as "not equivalent".
+that read Note-style files) done. Step 4a (`Asinh` and `LinearFlux`
+conversions, PhotDM 1.1 sections 3.6 and 3.7; `conversion_problems` by type)
+done; it fixes the finding of step 3 (a Gaia-like `g_flux` in e-/s with a
+`LinearFlux` group in Jy was reported as "not equivalent"). Next: 4b (client
+methods).
 
 Where the changes go:
 

@@ -165,8 +165,9 @@ def test_pogson_flux_error_in_another_unit_is_converted():
 
 
 def test_asinh_refuses():
+    """Step 4a: an asinh error needs f0 (the proposal, 3.3), and never comes from the SNR alone."""
     zero_point = AsinhZeroPoint(softening_parameter=1e-10)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(ValueError, match="zero-point flux"):
         zero_point.flux_err_to_mag_err(np.array([1.0]), np.array([0.1]))
     with pytest.raises(NotImplementedError, match="signal-to-noise ratio alone"):
         zero_point.snr_to_mag_err(np.array([10.0]))

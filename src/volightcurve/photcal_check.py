@@ -160,3 +160,90 @@ def inspect_conversion_photcal(
                 f"zero-point magnitude unit ({zp_mag_unit or 'mag'})."
             )
     return problems
+
+
+def inspect_linear_flux_photcal(
+    *,
+    zp_flux,
+    zp_flux_unit=None,
+    zp_flux_unit_unparsed: bool = False,
+    reference,
+    reference_unit=None,
+    reference_unit_unparsed: bool = False,
+    reference_unit_missing: bool = False,
+    measurement_unit=None,
+    flux_unit=None,
+    measurement_column_has_no_unit: bool = False,
+    flux_column_has_no_unit: bool = False,
+) -> list[str]:
+    """Lists why a linear zero point cannot convert (PhotDM 1.1, section 3.7).
+
+    ``f = f0 * m / mR``: the measurement ``m`` (the calibrated column) must be in a unit
+    of the measurement of reference mR (``referenceMagnitude``), and a flux ``f`` in a
+    unit of the zero-point flux f0. mR may be absent: PhotDM's default is 1 in the unit of
+    the measurement; a flux alone then cannot be converted back.
+
+    Args:
+        zp_flux: Zero-point flux number f0, or ``None``.
+        zp_flux_unit: Its unit text.
+        zp_flux_unit_unparsed (bool): The flux unit text is not a unit.
+        reference: The measurement of reference mR, or ``None``.
+        reference_unit: Its unit text.
+        reference_unit_unparsed (bool): The reference unit text is not a unit.
+        reference_unit_missing (bool): mR is declared without a unit.
+        measurement_unit: Unit of the measurement being converted; ``None`` skips.
+        flux_unit: Unit of a flux being converted back; ``None`` skips.
+        measurement_column_has_no_unit (bool): The measurement column has no unit.
+        flux_column_has_no_unit (bool): The flux being converted back has no unit.
+
+    Returns:
+        list[str]: Empty when the conversion may proceed.
+    """
+    problems: list[str] = []
+    if zp_flux is None:
+        problems.append("Zero-point flux (zp_flux) is missing, so the linear calibration converts nothing.")
+    f0_unit = None
+    if zp_flux_unit_unparsed or (zp_flux_unit not in (None, "") and _as_unit(zp_flux_unit) is None):
+        problems.append(f"Zero-point flux unit ({zp_flux_unit}) is not a valid unit.")
+    else:
+        f0_unit = _as_unit(zp_flux_unit)
+    reference_q_unit = None
+    if reference_unit_missing:
+        problems.append(
+            "The measurement of reference (referenceMagnitude) of the linear calibration has "
+            "no unit; it must have the unit of the calibrated column (PhotDM 1.1, 3.7)."
+        )
+    elif reference_unit_unparsed or (reference_unit not in (None, "") and _as_unit(reference_unit) is None):
+        problems.append(f"Unit of the measurement of reference ({reference_unit}) is not a valid unit.")
+    elif reference is not None:
+        reference_q_unit = _as_unit(reference_unit)
+    if measurement_column_has_no_unit:
+        problems.append(
+            "The calibrated column has no unit. Nothing is assumed: declare its unit before converting."
+        )
+    if flux_column_has_no_unit:
+        problems.append("The flux has no unit. Nothing is assumed: declare its unit before converting.")
+    if measurement_unit is not None and reference_q_unit is not None:
+        column = _as_unit(measurement_unit)
+        if column is None:
+            problems.append(f"Column unit ({measurement_unit}) is not a valid unit.")
+        elif not column.is_equivalent(reference_q_unit):
+            problems.append(
+                f"Column unit ({measurement_unit}) is not equivalent to the unit of the "
+                f"measurement of reference ({reference_unit})."
+            )
+    if flux_unit is not None:
+        if reference is None:
+            problems.append(
+                "The linear calibration has no measurement of reference (referenceMagnitude), "
+                "so a flux cannot be converted back: the unit of the result is unknown."
+            )
+        column = _as_unit(flux_unit)
+        if column is None:
+            problems.append(f"Flux unit ({flux_unit}) is not a valid unit.")
+        elif f0_unit is not None and zp_flux is not None and not column.is_equivalent(f0_unit):
+            problems.append(
+                f"Flux unit ({flux_unit}) is not equivalent to the zero-point flux unit "
+                f"({zp_flux_unit or 'dimensionless'})."
+            )
+    return problems
