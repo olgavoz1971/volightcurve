@@ -2,6 +2,52 @@
 
 Open tickets for volightcurve. Newest first.
 
+## Derive a magnitude error from the measure group (opened 2026-12-22)
+
+**Problem.** `VOLightCurve.derive_mag_error` (`src/volightcurve/lightcurve.py:911`)
+looks for the flux and the flux error only in the calibration (PHOTCAL) group
+of the magnitude (`columns_in_group`, lines 957-959). It does not use the
+`measure` group (proposal section 3.2). When the archive puts the magnitude and
+the flux in two calibration groups, no error is derived, although the file
+says that they are one value and gives the error of the flux.
+
+**Found with** the Gaia DR2 (GAVO) plugin of lc_discovery, recorded file
+`lc_discovery/tests/data/gaia_dr2_gavo_G_raw.xml` (GAVO product
+`http://dc.g-vo.org/getproduct/gaia/q2/1866721434011386240/G`):
+
+- FIELDs `phot` (`phot.mag;em.opt`, mag), `flux` (`phot.flux;em.opt`, `s**-1`),
+  `flux_error` (`stat.error;phot.flux;em.opt`, `s**-1`); no magnitude error;
+- two calibration groups: `phot_def` with `FIELDref ref="phot"`, and
+  `phot_def-02` with `FIELDref ref="flux"`;
+- the measure group the plugin adds: values `phot` and `flux`, error
+  `flux_error` (owner `flux`), time `obs_time`.
+
+`columns_in_group("phot")` is `["phot"]`, so the host shows: "The calibration
+group of 'phot' has no signal-to-noise column and no flux error with its flux,
+so no magnitude error can be derived."
+
+**Rule we use.** Proposal 3.2 (`light-curve-annotation.md`, line 177): "A
+`measure` group MUST hold one measurement: one value, which MAY be given both
+as a flux and as a magnitude." A flux in the same measure group is the same
+value as the magnitude, so its error gives the magnitude error.
+
+**Proposed change.**
+
+- If the light curve was read with measure groups
+  (`measurements_from == "measure_groups"`), take the measure group whose value
+  is the magnitude. If it has exactly one flux value, and that flux has exactly
+  one error (`owner_of`), use σ_mag = 2.5/ln(10) · σ_flux / flux
+  (`flux_err_to_mag_err` of the magnitude's zero point, as now).
+- A `stat.snr` member of the same measure group is used as the calibration-group
+  one is now.
+- Several fluxes, several flux errors or several signal-to-noise columns: stop
+  with an error that says that the source is ambiguous.
+- Without measure groups: the calibration-group path stays as it is.
+- The description of the derived column names the measure group as the source.
+
+**Test.** One test, using the Gaia DR2 case: the derived `phot_error` equals
+2.5/ln(10) · `flux_error` / `flux`.
+
 ## Proposed annotation in our issued light curves (opened 2026-12-21)
 
 **Goal.** Issue our light curves with the annotation of the proposal
