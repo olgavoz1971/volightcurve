@@ -14,19 +14,26 @@ logger = logging.getLogger(__name__)
 
 
 def find_columns_by_ucd(table, ucd_fragment):
-    """Retrieves all column names from an Astropy table that contain the specified UCD fragment.
+    """Retrieves the columns whose UCD begins with a given word.
+
+    The first word of a UCD says what the quantity is; later words only qualify it
+    (``instr.sensitivity;phot.mag`` is a detection threshold, not a magnitude). A
+    column matches when its first word is ``ucd_fragment`` or a narrower word below
+    it: ``phot.mag`` matches ``phot.mag`` and ``phot.mag;em.opt.V``, ``phot.flux``
+    matches ``phot.flux.density``.
 
     Args:
         table (astropy.table.Table): The table to search.
-        ucd_fragment (str): The Unified Content Descriptor (UCD) substring/fragment to look for.
+        ucd_fragment (str): One UCD word, e.g. ``phot.mag``.
 
     Returns:
-        list of str: A list of column names containing the given UCD fragment in their metadata.
+        list of str: Column names in table order.
     """
     matches = []
     for colname in table.colnames:
         col_ucd = table[colname].info.meta.get('ucd', '') if table[colname].info.meta else ''
-        if ucd_fragment in col_ucd:
+        first = str(col_ucd or '').split(';')[0].strip()
+        if first == ucd_fragment or first.startswith(ucd_fragment + '.'):
             matches.append(colname)
     return matches
 

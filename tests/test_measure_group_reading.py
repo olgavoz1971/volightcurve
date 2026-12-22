@@ -27,6 +27,26 @@ def test_round_trip_keeps_measurements_calibrations_and_identifiers():
     assert volc.calibration_problems() == {}
 
 
+def _two_bands() -> VOLightCurve:
+    """V and R magnitudes, each with its error, one time; errors in no PHOTCAL group."""
+    import numpy as np
+    from astropy.table import Column, Table
+
+    from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter
+
+    def band(name):
+        return [PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="Jy", zp_mag=0.0),
+                       photometry_filter=PhotometryFilter(filter_id=f"Generic/Bessell.{name}", name=name))]
+
+    columns = [Column(np.arange(2.0), name="obs_time", meta={"ucd": "time.epoch"})]
+    for name in ("v", "r"):
+        columns += [Column(np.ones(2), name=f"{name}_mag", unit="mag", meta={"ucd": "phot.mag;em.opt"}),
+                    Column(np.ones(2), name=f"{name}_mag_error", unit="mag", meta={"ucd": "stat.error;phot.mag"})]
+    return _read(_written(Table(columns), {"v_mag": band("V"), "r_mag": band("R")}, [
+        Measurement({"v_mag": "phot.mag", "v_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"}),
+        Measurement({"r_mag": "phot.mag", "r_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"})]))
+
+
 def _with_measure_group(fieldrefs: str) -> str:
     table, calibrations, measurements = _gaia_like()
     text = _written(table, calibrations, measurements)
@@ -70,23 +90,19 @@ def test_a_column_with_several_calibrations_is_read_suggested_and_saved_honestly
     assert "ZP_" not in dat and "FILTER" not in dat
 
     # Two bands: a .dat could not be read back, so it is refused.
-    import numpy as np
-    from astropy.table import Column, Table
-
-    from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter
-
-    def band(name):
-        return [PhotDM(photcal=PhotCal(zp_flux=1.0, zp_flux_unit="Jy", zp_mag=0.0),
-                       photometry_filter=PhotometryFilter(filter_id=f"Generic/Bessell.{name}", name=name))]
-
-    columns = [Column(np.arange(2.0), name="obs_time", meta={"ucd": "time.epoch"})]
-    for name in ("v", "r"):
-        columns += [Column(np.ones(2), name=f"{name}_mag", unit="mag", meta={"ucd": "phot.mag;em.opt"}),
-                    Column(np.ones(2), name=f"{name}_mag_error", unit="mag", meta={"ucd": "stat.error;phot.mag"})]
-    two = _read(_written(Table(columns), {"v_mag": band("V"), "r_mag": band("R")}, [
-        Measurement({"v_mag": "phot.mag", "v_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"}),
-        Measurement({"r_mag": "phot.mag", "r_mag_error": "stat.error;phot.mag", "obs_time": "time.epoch"})]))
+    two = _two_bands()
     text = write_lightcurve(two, "csv").decode()
     assert "ZP_" not in text and "FILTER" not in text
     with pytest.raises(LightcurveIOError, match="could not be read back"):
         write_lightcurve(two, "ascii.commented_header")
+
+
+def test_links_come_from_the_measure_groups_only():
+    """Proposal style first: the error and time of a value are those of its measure group.
+    The photcal pairing is not tried (it would find no error: errors are in no group)."""
+    volc = _two_bands()
+    assert volc.measurements_from == "measure_groups"
+    for band in ("v", "r"):
+        link = volc.error_link(f"{band}_mag")
+        assert (link.column, link.how, "measure group" in link.reason) == (f"{band}_mag_error", "same_group", True)
+        assert volc.time_link(f"{band}_mag").column == "obs_time"

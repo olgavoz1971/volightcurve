@@ -1,7 +1,9 @@
 """Which columns of a light curve belong together, from what the file declares.
 
-Uses photcal groups and UCDs only, never column names: a guess from names is not made
-here (``interpretation``, ``suggestions``). The rules, whether each is an IVOA rule or
+One check only: a light curve read with ``measure`` groups (proposal 3.2) is linked by
+its measurements; any other by photcal groups and UCDs (the Note and our convention),
+as a fallback. Never by column names: a guess from names is not made here
+(``interpretation``, ``suggestions``). The rules, whether each is an IVOA rule or
 our convention, and their sources are in ``docs/conventions.md``, section 3.
 """
 
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
     from volightcurve.lightcurve import VOLightCurve
 
 # Values of ``ColumnLink.how``.
-SAME_GROUP = "same_group"  # in the photcal group of the value column
+SAME_GROUP = "same_group"  # in the measure group, or else the photcal group, of the value
 ONLY_ONE = "only_one"  # the only candidate of the table
 NONE = "none"  # there is nothing to link
 AMBIGUOUS = "ambiguous"  # the file does not say which column it is
@@ -70,12 +72,71 @@ def columns_in_group(volc: "VOLightCurve", column: str) -> list[str]:
     ]
 
 
+def _from_measure_groups(volc: "VOLightCurve") -> bool:
+    """Tells whether the light curve was read with ``measure`` groups (proposal 3.2)."""
+    return getattr(volc, "measurements_from", None) == "measure_groups"
+
+
+def _measurement_of(volc: "VOLightCurve", column: str):
+    """The measurement whose value is ``column``, or a ``ColumnLink`` saying why none."""
+    found = [measurement for measurement in volc.measurements if column in measurement.values()]
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        return ColumnLink(None, NONE, f"{column!r} is the value of no measure group.")
+    return ColumnLink(
+        None, AMBIGUOUS, f"{column!r} is the value of {len(found)} measure groups."
+    )
+
+
+def _measure_error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
+    """The statistical error of a value, by its measure group (proposal 3.2)."""
+    from volightcurve.measurement import ERROR
+
+    measurement = _measurement_of(volc, column)
+    if isinstance(measurement, ColumnLink):
+        return measurement
+    errors = [name for name in measurement.columns(ERROR) if measurement.owner_of(name) == column]
+    if len(errors) == 1:
+        return ColumnLink(
+            errors[0], SAME_GROUP, f"{errors[0]!r} is the error of {column!r} in its measure group."
+        )
+    if not errors:
+        return ColumnLink(None, NONE, f"The measure group of {column!r} gives it no error.")
+    return ColumnLink(
+        None, AMBIGUOUS, f"The measure group of {column!r} gives it {_count(errors, 'error')}."
+    )
+
+
+def _measure_time_link(volc: "VOLightCurve", column: str) -> ColumnLink:
+    """The time of a value, by its measure group: its one time, or the one marked meta.main."""
+    from volightcurve.measurement import TIME
+
+    measurement = _measurement_of(volc, column)
+    if isinstance(measurement, ColumnLink):
+        return measurement
+    times = measurement.columns(TIME)
+    main = [name for name in times if "meta.main" in measurement.members[name].split(";")[1:]]
+    if len(times) == 1 or len(main) == 1:
+        time = times[0] if len(times) == 1 else main[0]
+        return ColumnLink(time, SAME_GROUP, f"{time!r} is the time of {column!r} in its measure group.")
+    if not times:
+        return ColumnLink(None, NONE, f"The measure group of {column!r} has no time.")
+    return ColumnLink(
+        None,
+        AMBIGUOUS,
+        f"The measure group of {column!r} has {_count(times, 'time')} and none is marked meta.main.",
+    )
+
+
 def error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
     """Finds the error column of a flux or magnitude column.
 
-    The error is the one of the same kind in the same photcal group. An error in no
-    group is taken when the table has exactly one value and one error of that kind. An
-    error in another group is never taken.
+    A light curve read with ``measure`` groups: the error that its measure group gives
+    the value (proposal 3.2); nothing else is tried. Otherwise (fallback): the error of
+    the same kind in the same photcal group. An error in no group is taken when the
+    table has exactly one value and one error of that kind. An error in another group
+    is never taken.
 
     Args:
         volc (VOLightCurve): The light curve.
@@ -89,6 +150,8 @@ def error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
         ValueError: When it is not a flux or magnitude column (by UCD).
     """
     kind, values, errors = _value_kind(volc, column)
+    if _from_measure_groups(volc):
+        return _measure_error_link(volc, column)
     group = columns_in_group(volc, column)
     group_errors = [name for name in errors if name in group]
     if group_errors:
@@ -135,8 +198,11 @@ def error_link(volc: "VOLightCurve", column: str) -> ColumnLink:
 def time_link(volc: "VOLightCurve", column: str) -> ColumnLink:
     """Finds the time column of a flux or magnitude column.
 
-    It is the one time column in the same photcal group; when the group has none, the
-    only time column of the table. Several candidates are never resolved by order.
+    A light curve read with ``measure`` groups: the time of the value's measure group,
+    or the one marked ``meta.main`` there (proposal 3.2); nothing else is tried.
+    Otherwise (fallback): the one time column in the same photcal group; when the group
+    has none, the only time column of the table. Several candidates are never resolved
+    by order.
 
     Args:
         volc (VOLightCurve): The light curve.
@@ -150,6 +216,8 @@ def time_link(volc: "VOLightCurve", column: str) -> ColumnLink:
         ValueError: When it is not a flux or magnitude column (by UCD).
     """
     _value_kind(volc, column)
+    if _from_measure_groups(volc):
+        return _measure_time_link(volc, column)
     times = get_time_colnames(volc.table)
     group = columns_in_group(volc, column)
     group_times = [name for name in times if name in group]
