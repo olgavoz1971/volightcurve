@@ -407,6 +407,9 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                 photometry_filter=phot_filter,
                 description=description,
                 identifier=cal_params.get("identifier"),
+                main="meta.main" in [
+                    word.strip() for word in str(getattr(node, "ucd", None) or "").split(";")
+                ],
             )
             photdm = PhotDM(photcal=photcal, photometry_filter=phot_filter)
             photdm.source_group_id = str(group_id) if group_id else None

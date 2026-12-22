@@ -143,6 +143,7 @@ class PhotCal:
         photometry_filter: PhotometryFilter | None = None,
         identifier: str | None = None,
         description: str | None = None,
+        main: bool = False,
     ):
         """Initialises a PhotCal instance.
 
@@ -161,6 +162,10 @@ class PhotCal:
                 values come from, which photometric system they belong to).
                 Written as the ``DESCRIPTION`` of the VOTable photcal ``GROUP``
                 and read back from it; never used in conversion.
+            main: The provider's recommended calibration of its columns, written as
+                ``ucd="phot;meta.main"`` on the PHOTCAL group and read back. Our
+                experiment (conventions 5.18): the proposal marks no group as
+                preferred and keeps this an open issue.
         """
         if zero_point is not None:
             self.zero_point = zero_point
@@ -175,6 +180,7 @@ class PhotCal:
         self.photometry_filter = photometry_filter
         self.identifier = identifier
         self.description = description
+        self.main = bool(main)
 
     @property
     def zp_flux(self):

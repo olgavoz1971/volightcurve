@@ -107,7 +107,8 @@ def calibrations_of(volc, column: str) -> list[dict]:
     Returns:
         list[dict]: One dict per calibration with ``zero_point_type``, ``identifier``
             (``photCalIdentifier``), ``group_id`` (the GROUP ``ID`` the reader saw, else
-            ``None``), ``description`` and ``photdm``.
+            ``None``), ``description``, ``main`` (marked ``meta.main``, conventions 5.18)
+            and ``photdm``.
 
     Raises:
         KeyError: When ``column`` is not a column of the table.
@@ -123,6 +124,7 @@ def calibrations_of(volc, column: str) -> list[dict]:
                 "identifier": getattr(photcal, "identifier", None) if photcal is not None else None,
                 "group_id": getattr(photdm, "source_group_id", None),
                 "description": getattr(photcal, "description", None) if photcal is not None else None,
+                "main": bool(getattr(photcal, "main", False)) if photcal is not None else False,
                 "photdm": photdm,
             }
         )

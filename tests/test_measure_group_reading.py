@@ -106,3 +106,18 @@ def test_links_come_from_the_measure_groups_only():
         link = volc.error_link(f"{band}_mag")
         assert (link.column, link.how, "measure group" in link.reason) == (f"{band}_mag_error", "same_group", True)
         assert volc.time_link(f"{band}_mag").column == "obs_time"
+
+
+def test_a_main_calibration_is_written_with_meta_main_and_read_back():
+    """Conventions 5.18 (our experiment): one group per column may carry meta.main."""
+    table, calibrations, measurements = _gaia_like()
+    calibrations["g_flux"][1].photcal.main = True  # the v3.5 group
+    text = _written(table, calibrations, measurements)
+    assert text.count('ucd="phot;meta.main"') == 1
+    volc = _read(text)
+    marked = [(r["identifier"], r["main"]) for r in volc.calibrations_of("g_flux")]
+    assert marked == [("GAIA/GAIA4.G/Vega/v3.4", False), ("GAIA/GAIA4.G/Vega/v3.5", True),
+                      ("GAIA/GAIA4.G/Jy", False)]
+    calibrations["g_flux"][0].photcal.main = True
+    with pytest.raises(ValueError, match="2 calibrations marked main"):
+        _written(table, calibrations, measurements)

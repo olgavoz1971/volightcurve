@@ -243,6 +243,7 @@ def _photcal_params_from_photdm(photdm) -> dict:
         "reference_is_default": False,
         "softening_parameter": None,
         "photcal_identifier": None,
+        "main": False,
     }
     phot_filter = photdm.filter
     if phot_filter is not None:
@@ -272,6 +273,7 @@ def _photcal_params_from_photdm(photdm) -> dict:
         params["description"] = photcal.description or None
         if photcal.identifier is not None:
             params["photcal_identifier"] = str(photcal.identifier)
+        params["main"] = bool(getattr(photcal, "main", False))
     return params
 
 
@@ -389,6 +391,12 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
                     f"PhotCal.identifier, written as photCalIdentifier (proposal 3.3; ticket, "
                     f"decision C); got {identifiers}."
                 )
+            main = [identifier_of(p) for p in photdms if p.photcal is not None and p.photcal.main]
+            if len(main) > 1:
+                raise ValueError(
+                    f"Column {name!r} has {len(main)} calibrations marked main {main}; at most "
+                    "one can be the recommended one (conventions 5.18)."
+                )
 
     specs, used = [], set()
     for photdm, columns in groups.values():
@@ -467,8 +475,9 @@ def _append_photcal_group(vot_file, res, tab, group_id: str, params: dict, colum
 
     g = Group(vot_file, ID=group_id, name='PHOTCAL')
     # TimeSeries Note: utype is mandatory, ucd="phot" is recommended for the group.
+    # meta.main marks the provider's recommended calibration (conventions 5.18, ours).
     g.utype = "PhotDM:PhotCal"
-    g.ucd = "phot"
+    g.ucd = "phot;meta.main" if params.get("main") else "phot"
     if params.get("description"):
         g.description = params["description"]
 
