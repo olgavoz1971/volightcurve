@@ -31,6 +31,7 @@ from volightcurve.io_keywords import (
     normalise_keyword,
     parse_keyword_assignment,
 )
+from volightcurve.io_errors import LightcurveIOError
 from volightcurve.vo_unit_codec import to_internal, to_wire
 
 logger = logging.getLogger(__name__)
@@ -337,7 +338,27 @@ def calibration_dict_from_volc(volc) -> dict[str, Any]:
 
     Returns:
         dict: Canonical keywords present on the product (no invented values).
+
+    Raises:
+        LightcurveIOError: When a column has several calibrations: the keywords of a
+            ``.dat``, CSV or ECSV file hold one, and none is chosen here.
     """
+    for column, photdms in (getattr(volc, "calibrations", None) or {}).items():
+        if len(photdms or []) > 1:
+            names = "; ".join(
+                " ".join(
+                    str(part) for part in (
+                        None if p.photcal is None else p.photcal.zero_point.type_word,
+                        None if p.photcal is None else p.photcal.identifier,
+                    ) if part
+                ) or "unnamed"
+                for p in photdms
+            )
+            raise LightcurveIOError(
+                f"Column {column!r} has {len(photdms)} calibrations ({names}); a .dat, CSV "
+                "or ECSV file holds one set of calibration keywords, and none is chosen "
+                "here. Write a VOTable, which keeps all of them."
+            )
     calibration: dict[str, Any] = {}
     timesys = getattr(volc, "timesys", None)
     if timesys is not None and timesys.timeorigin is not None:

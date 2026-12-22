@@ -641,7 +641,9 @@ def write_lightcurve(
         raise LightcurveIOError("write_lightcurve expects a VOLightCurve instance.")
 
     codec = normalise_io_format(format)
-    calibration = calibration_dict_from_volc(volc)
+    # The VOTable writer takes the calibrations themselves; the keywords are for the
+    # text formats only (and refuse a column with several calibrations).
+    calibration = {} if codec == "votable" else calibration_dict_from_volc(volc)
     logger.info("write_lightcurve codec=%s keys=%s", codec, sorted(calibration))
 
     if codec == "votable":

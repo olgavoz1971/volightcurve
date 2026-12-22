@@ -14,7 +14,8 @@ both). The Note: IVOA Note LightCurveTimeSeries 2023-11-22, text copy
 `4e080fb` ("Calibration members, ancillary quantities, refined calibrations");
 the current text is `8d67746`, where the use cases were renumbered (UC7 below
 is UC6 there). What was taken differently is noted under each entry. From now
-on we compare against the proposal as committed, not against this file.
+on we compare against the proposal as committed, not against this file. Entry 4
+(2026-12-22) is kept as an open issue, not a rule (decided 2026-12-22).
 
 Entries 1 and 2 were discussed with the proposal session on 2026-12-22 and
 rewritten after that discussion; the wording notes of entry 2 (items 1, 2, 5,
@@ -384,3 +385,89 @@ later refinement.
 `photCalIdentifier` in every `PHOTCAL` group (today it becomes only the group `ID`, writer decision
 C), and refuses two calibrations of the same type for one column with the
 same or no identifier. Not yet changed.
+
+## 4. The provider may mark the calibration it recommends (2026-12-22)
+
+**Decision (2026-12-22): an open issue, not a rule.** After a discussion with
+the proposal session, the developer decided to keep this as an open issue in
+the proposal's section 6, and the "Refined calibrations" text stays as it is.
+The reasons:
+
+- A reader that tests the Note's `ucd="phot"` exactly (Note text copy, line
+  220: "Recommended UCD for the GROUP"; the proposal keeps it, line 142) would
+  miss a group marked `phot;meta.main`. If that is the group the old scripts
+  use, they lose it, which breaks requirement 5. Our own reader finds the
+  group by name (rule 2.1 of `conventions.md`).
+- On a GROUP, `meta.main` would be a new use. The Note uses it on columns.
+- In Gaia DR4 even ESA gives two answers, so the example could not show the
+  mark.
+- "No preferred group" was agreed as item 29 of the proposal's decisions.
+
+The text below is kept as the option that was considered. Our code is not
+changed: the host lists a column's calibrations and chooses none.
+
+**Problem.** A column may have several `PHOTCAL` groups of the same
+`zeroPointType` (proposal 3.3, "Refined calibrations"; UC6). The proposal
+says "a script chooses between them by identifier; no group is marked as
+preferred" (`8d67746`, line 285), in the spirit of our entry 3, item 6
+(`ref` is not a default, since that would mark one group as preferred).
+Item 6 still holds, because `ref` is not the mark. Entry 4 changes the
+proposal's sentence: a preference may be marked, explicitly.
+
+Most users do not know that a band has several calibrations, and for most of
+them the difference does not matter. A user who wants Gaia DR4 G magnitudes
+from `g_flux` gets two `Pogson` groups (25.6237, `GAIA/GAIA4.G/Vega/v3.4`, and
+25.6273, `GAIA/GAIA4.G/Vega/v3.5`). The identifiers and the `DESCRIPTION`s
+tell the difference, but they do not say which one to use. A client then has
+two options: it chooses one itself, which is a silent default, or it asks a
+user who cannot answer. The provider knows best and should be able to say
+which one it recommends.
+
+**Proposal.** The provider MAY mark the group it recommends by adding
+`meta.main` to the group's UCD: `ucd="phot;meta.main"`.
+
+- Terms. The proposal's `PHOTCAL` groups carry `ucd="phot"` (lines 388, 398,
+  409). UCD list 1.6 (`annotation_proposal/refs/EN-UCDlist-1.6-20241218.txt`)
+  gives `phot` the code E, a photometric word (line 356), and `meta.main` the
+  code S, "Main value of something", a word that is only secondary (line 306;
+  the codes are explained at lines 125–131). So `phot;meta.main` is a valid
+  UCD. VOTable 1.5 gives a GROUP a `ucd` attribute (section 4.9: "The GROUP
+  element can have the name, ID, ucd, utype and ref attributes").
+- Precedent. The proposal already uses `meta.main` in this sense for time
+  members: "One of them MAY be marked as the main one with `meta.main`, as the
+  Note's own example does (`time.epoch;meta.main`, Note section 4.1)" (line
+  190; also line 329). No new term is needed.
+- Rule. Among the `PHOTCAL` groups of one column with the same
+  `zeroPointType`, at most one is marked `meta.main`. A main group is only
+  meaningful within one type: a `Pogson` group gives magnitudes, a
+  `LinearFlux` group gives Jy, and they answer different questions.
+- Clients. When a group is marked, a client may use it without asking, and it
+  SHOULD say which calibration it used. When none is marked and there are
+  several, the client asks or lists them. A single group needs no mark.
+- Stability. Marking a group adds a UCD word and changes no value. A script
+  written for the old group still finds it (requirement 5, "Stability"). When
+  a provider later moves the mark to a refined group, the old group stays
+  unchanged except for its UCD.
+
+**For the proposal.**
+
+- Section 3.3, "Refined calibrations": replace "a script chooses between them
+  by identifier; no group is marked as preferred" with the rule above.
+- Section 3.3, the line "A client chooses the group by its `zeroPointType`…
+  and, among groups of the same type, by their `photCalIdentifier`": add "or,
+  when the provider marks one, the group whose UCD contains `meta.main`".
+- UC6 and example 5.1 can show the mark. **Open:** which Gaia DR4 group would
+  be the main one. ESA calls v3.5 the official zero points, but the archive
+  magnitudes were computed with v3.4 (ESA, Gaia DR4 passbands page; arXiv:2612.06191v1,
+  section 7.1). Only the provider can decide this. The proposal can show the
+  mark without saying which group ESA would mark, or leave it out of the
+  example.
+
+**Effect on our code (not yet changed).**
+
+- Reader: a `meta.main` in a `PHOTCAL` group's UCD is read into the PhotDM.
+- Writer: it writes the mark, and refuses two main groups of one type for one
+  column.
+- `calibrations_of`: it gives the mark.
+- Host: it uses the marked group and says which one; without a mark and with
+  several groups, it lists them and leaves the photcal empty.

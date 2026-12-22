@@ -87,6 +87,8 @@ def suggestions_for_missing(volc) -> dict:
         result["time_system"] = time_missing
     calibration: dict = {}
     for column in volc.get_flux_colnames() + volc.get_mag_colnames():
+        if len(volc.calibrations.get(column) or []) > 1:
+            continue  # it has calibrations; which one to use is the client's choice
         photdm = volc.calibration_of(column)
         photcal = photdm.photcal if photdm is not None else None
         current = {

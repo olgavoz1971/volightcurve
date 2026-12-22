@@ -2,6 +2,8 @@
 
 import io
 
+import pytest
+
 from test_measure_group import _gaia_like, _written
 
 from volightcurve import VOLightCurve
@@ -47,3 +49,19 @@ def test_invalid_measure_group_is_kept_and_reported():
     problems = volc.calibration_problems()["measure GROUP 'm'"]
     assert "Its FIELDref 'nope' names no FIELD; the member is left out." in problems
     assert any("no time member" in text for text in problems)
+
+
+def test_a_column_with_several_calibrations_is_read_suggested_and_saved_honestly():
+    """Suggestions skip it (it has calibrations); a VOTable keeps all of them; a text
+    format, which holds one set of keywords, refuses and names them."""
+    from volightcurve import write_lightcurve
+    from volightcurve.io_errors import LightcurveIOError
+    from volightcurve.suggestions import suggestions_for_missing
+
+    table, calibrations, measurements = _gaia_like()
+    volc = _read(_written(table, calibrations, measurements))
+    assert "g_flux" not in suggestions_for_missing(volc).get("calibration", {})
+    again = _read(write_lightcurve(volc, "votable_text").decode())
+    assert len(again.calibrations["g_flux"]) == 3
+    with pytest.raises(LightcurveIOError, match="3 calibrations.*GAIA/GAIA4.G/Vega/v3.5"):
+        write_lightcurve(volc, "csv")
