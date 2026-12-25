@@ -6,7 +6,7 @@ for one release through ``__getattr__`` at the end of this file:
 * ``volightcurve.model``: ``PhotometryFilter``, ``PhotCal``, ``PhotDM``, ``CooSys``,
   ``TimeSys``.
 * ``volightcurve.votable_reader``: extraction of declared metadata (PhotDM, TIMESYS,
-  COOSYS, INFO) from the GAVO metadata tree.
+  COOSYS, INFO) from the Astropy VOTable tree.
 * ``volightcurve.columns``: column discovery by UCD and column roles.
 * ``volightcurve.column_links``: which error and time belong to a value column.
 * ``volightcurve.votable_writer``: ``write_vo_lightcurve`` and its helpers.
@@ -52,10 +52,9 @@ from volightcurve.columns import (
 from volightcurve.measurement import Measurement
 from volightcurve.model import CooSys, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from volightcurve.votable_reader import (
-    _apply_gavo_votable_metadata,
+    _apply_votable_metadata,
     _clean_text,
     _declared_infos,
-    _gavo_votable_metadata_tree,
     _list_votable_table_ids,
     _read_votable_payload,
     extract_coosys,
@@ -295,9 +294,9 @@ class VOLightCurve:
     def _ingest_votable(self, payload: bytes, *, table_id: str | int | None = None) -> None:
         """Ingests a confirmed VOTable byte payload into table and VO metadata.
 
-        Table rows come from Astropy; TIMESYS, COOSYS, and PhotDM (including
-        standard ``PARAMref`` resolution) come from GAVO metadata walkers on a
-        parse that skips ``<DATA>`` row consumption.
+        Table rows come from Astropy; TIMESYS, COOSYS, PhotDM (including standard
+        ``PARAMref`` resolution) and the measure groups are read from the same Astropy
+        VOTable tree as the TABLE PARAMs and INFOs.
 
         Args:
             payload (bytes): Raw VOTable content.
@@ -335,8 +334,7 @@ class VOLightCurve:
         self.votable_description = _clean_text(astro_tree.description)
         self.infos = _declared_infos(astro_tree, selected_table)
 
-        gavo_tree = _gavo_votable_metadata_tree(payload)
-        _apply_gavo_votable_metadata(self, gavo_tree, selected_table)
+        _apply_votable_metadata(self, astro_tree, selected_table)
 
         from volightcurve.interpretation import interpret
 
@@ -383,8 +381,8 @@ class VOLightCurve:
         """Main ingestion flow that loads and processes the input file.
 
         VOTable products: one byte read, Astropy for table data and TABLE PARAM
-        values, GAVO metadata parse (no BINARY row decode) for TIMESYS, COOSYS,
-        and PhotDM including ``PARAMref``. Non-VOTable inputs fall back to generic
+        values, and its VOTable tree for TIMESYS, COOSYS, and PhotDM including
+        ``PARAMref``. Non-VOTable inputs fall back to generic
         tabular or heuristic ASCII parsing.
 
         Args:
@@ -1479,11 +1477,11 @@ _MOVED_TO_SPLIT_MODULES = {
         "PhotometryFilter", "PhotCal", "PhotDM", "CooSys", "TimeSys",
     ),
     "volightcurve.votable_reader": (
-        "_apply_gavo_votable_metadata",
+        "_apply_votable_metadata",
         "_link_photdm_field_refs", "_declared_float", "_declared_text",
         "extract_photdm", "_list_votable_table_ids", "_read_votable_payload",
-        "_clean_text", "_declared_infos", "_gavo_votable_metadata_tree",
-        "_gavo_votable_tree_from_source", "extract_timesys", "extract_coosys",
+        "_clean_text", "_declared_infos", "_votable_tree",
+        "_votable_tree_from_source", "extract_timesys", "extract_coosys",
     ),
     "volightcurve.columns": (
         "find_columns_by_ucd", "get_time_colnames", "DEFAULT_TIME_EPOCH_UCD",

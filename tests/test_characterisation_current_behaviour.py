@@ -39,10 +39,10 @@ from volightcurve import (
 from volightcurve.interpretation import interpretation_sentences
 from volightcurve.lightcurve import PhotometryFilter, TimeSys, _pickup_jd0_from_table
 from volightcurve.time_reference import (
-    extract_timesys_metadata_from_gavo,
+    extract_timesys_metadata,
     time_offset_to_absolute_jd,
 )
-from volightcurve.lightcurve import _gavo_votable_tree_from_source
+from volightcurve.lightcurve import _votable_tree_from_source
 from declared_measurements import declared
 from fixtures_votable import annotate_vo_roles
 
@@ -243,16 +243,15 @@ def test_absent_1_curve_without_a_declaration_reports_no_time_system():
         None,
         None,
     )
-    tree = _gavo_votable_tree_from_source(io.BytesIO(payload))
-    assert extract_timesys_metadata_from_gavo(tree).registry == {}
+    tree = _votable_tree_from_source(io.BytesIO(payload))
+    assert extract_timesys_metadata(tree).registry == {}
 
 
 def test_absent_2_declared_timesys_with_missing_attributes_keeps_origin_absent():
-    """REWRITTEN (2.2, step 1): a ``TIMESYS`` with only an ID has no time origin.
+    """REWRITTEN (2.2, step 1): a ``TIMESYS`` with only an ID declares nothing else.
 
-    The strings ``UNKNOWN`` come from the GAVO parser (the VOTable attribute defaults) and
-    ``UNKNOWN`` is a term of the IVOA vocabularies, so they are kept as they come. The time
-    origin, which has no parser default, is ``None``.
+    Its reference position, time scale and time origin are ``None``: not declared. (The
+    GAVO parser, used until 2026-12-25, filled in ``UNKNOWN`` for the first two.)
     """
     payload = _votable(
         timesys='<TIMESYS ID="ts"/>',
@@ -260,11 +259,7 @@ def test_absent_2_declared_timesys_with_missing_attributes_keeps_origin_absent()
         rows="<TR><TD>1.0</TD></TR>",
     )
     timesys = VOLightCurve(io.BytesIO(payload)).timesys_by_id["ts"]
-    assert (timesys.refposition, timesys.timescale, timesys.timeorigin) == (
-        "UNKNOWN",
-        "UNKNOWN",
-        None,
-    )
+    assert (timesys.refposition, timesys.timescale, timesys.timeorigin) == (None, None, None)
 
 
 def test_absent_3_declared_zero_origin_and_absent_origin_are_distinguished():
@@ -841,7 +836,7 @@ def test_strict_reading_of_the_paramref_file_keeps_the_declared_calibration():
 
 
 def test_core_import_does_not_need_gavo():
-    """Step 5: importing and writing need no GAVO; only reading a VOTable does."""
+    """Importing, writing and reading a VOTable need no GAVO (Astropy reads the tree)."""
     import subprocess
     import sys
 
@@ -855,7 +850,10 @@ def test_core_import_does_not_need_gavo():
         "t['obs_time'].info.meta = {'ucd': 'time.epoch'}; t['phot'].info.meta = {'ucd': 'phot.mag'}\n"
         "m = volightcurve.Measurement({'phot': 'phot.mag', 'obs_time': 'time.epoch'})\n"
         "c = volightcurve.PhotDM(); c.filter_name = 'test band'\n"
-        "volightcurve.write_vo_lightcurve(io.BytesIO(), t, table_name='x', measurements=[m], calibrations={'phot': [c]})\n"
+        "out = io.BytesIO()\n"
+        "volightcurve.write_vo_lightcurve(out, t, table_name='x', measurements=[m], calibrations={'phot': [c]})\n"
+        "out.seek(0); v = volightcurve.VOLightCurve(out)\n"
+        "assert v.calibration_of('phot').filter_name == 'test band', v.calibrations\n"
         "print('ok')\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)

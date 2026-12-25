@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class TimesysMetadata:
-    """TIMESYS metadata extracted from a GAVO-parsed VOTable tree.
+    """TIMESYS metadata extracted from an Astropy VOTable tree.
 
     Attributes:
         registry (dict[str, TimeSys]): ``TIMESYS/@ID`` to parsed metadata.
@@ -35,11 +35,11 @@ class TimesysMetadata:
     default_timesys: "TimeSys"
 
 
-def _timesys_from_gavo_attrs(attrs: dict) -> "TimeSys":
-    """Builds a ``TimeSys`` instance from GAVO ``TIMESYS`` element attributes.
+def _timesys_from_element(element) -> "TimeSys":
+    """Builds a ``TimeSys`` instance from an Astropy ``TIMESYS`` element.
 
     Args:
-        attrs (dict): Attribute mapping from a GAVO stanxml node.
+        element (astropy.io.votable.tree.TimeSys): The element as parsed.
 
     Returns:
         TimeSys: Parsed time-system metadata; an attribute the file does not declare is
@@ -50,46 +50,41 @@ def _timesys_from_gavo_attrs(attrs: dict) -> "TimeSys":
     """
     from volightcurve.model import TimeSys
 
-    raw_origin = attrs.get("timeorigin")
+    raw_origin = getattr(element, "timeorigin", None)
     timeorigin = None if raw_origin in (None, "") else float(raw_origin)
     return TimeSys(
-        refposition=attrs.get("refposition") or None,
+        refposition=getattr(element, "refposition", None) or None,
         timeorigin=timeorigin,
-        timescale=attrs.get("timescale") or None,
+        timescale=getattr(element, "timescale", None) or None,
     )
 
 
-def extract_timesys_registry_from_gavo(tree) -> dict[str, "TimeSys"]:
-    """Builds a ``TIMESYS/@ID`` registry from a GAVO VOTable tree.
+def extract_timesys_registry(tree) -> dict[str, "TimeSys"]:
+    """Builds a ``TIMESYS/@ID`` registry from an Astropy VOTable tree.
 
     Args:
-        tree: GAVO stanxml root returned by ``votparse.readRaw``.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
 
     Returns:
         dict[str, TimeSys]: Mapping of TIMESYS identifier to parsed metadata.
     """
+    from volightcurve.votable_reader import _kind, iter_votable_elements
+
     registry: dict[str, TimeSys] = {}
-
-    def find_ts(node, text, attrs, childIter):
-        if node.name_ == "TIMESYS":
-            ts_id = attrs.get("ID") or attrs.get("id") or "ts"
-            registry[str(ts_id)] = _timesys_from_gavo_attrs(attrs)
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(find_ts)
-
-    tree.apply(find_ts)
+    for element, _table in iter_votable_elements(tree):
+        if _kind(element) == "TIMESYS":
+            registry[str(getattr(element, "ID", None) or "ts")] = _timesys_from_element(element)
     return registry
 
 
-def extract_field_timesys_refs_from_gavo(tree, column_of=None) -> dict[str, str]:
+def extract_field_timesys_refs(tree, column_of=None) -> dict[str, str]:
     """Maps TABLE columns to their ``TIMESYS`` reference identifiers.
 
-    Only direct ``FIELD`` children of ``TABLE`` are considered so photcal GROUP
+    Only the ``FIELD`` elements of a ``TABLE`` are considered so photcal GROUP
     parameters are excluded.
 
     Args:
-        tree: GAVO stanxml root returned by ``votparse.readRaw``.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
         column_of (callable, optional): ``(field_id, field_name) -> str or None``, the
             column of a FIELD in the table (``votable_reader._table_column_namer``);
             ``None`` for a FIELD of another table. Default: the FIELD ``name``.
@@ -97,76 +92,59 @@ def extract_field_timesys_refs_from_gavo(tree, column_of=None) -> dict[str, str]
     Returns:
         dict[str, str]: Column name to TIMESYS ``ID`` (from ``FIELD/@ref``).
     """
+    from volightcurve.votable_reader import _kind, iter_votable_elements
+
     refs: dict[str, str] = {}
-
-    def walk(node, text, attrs, childIter):
-        if node.name_ == "TABLE":
-            for child in childIter:
-                if child.name_ != "FIELD":
-                    continue
-                name = getattr(child, "name", None)
-                ref = getattr(child, "ref", None)
-                if name and ref:
-                    field_id = getattr(child, "id", None) or getattr(child, "ID", None)
-                    column = column_of(field_id, name) if column_of else str(name)
-                    if column is not None:
-                        refs[column] = str(ref)
-            return
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(walk)
-
-    tree.apply(walk)
+    for element, _table in iter_votable_elements(tree):
+        if _kind(element) != "FIELD":
+            continue
+        name = getattr(element, "name", None)
+        ref = getattr(element, "ref", None)
+        if name and ref:
+            field_id = getattr(element, "ID", None)
+            column = column_of(field_id, name) if column_of else str(name)
+            if column is not None:
+                refs[column] = str(ref)
     return refs
 
 
-def extract_param_timesys_refs_from_gavo(tree) -> dict[str, str | None]:
+def extract_param_timesys_refs(tree) -> dict[str, str | None]:
     """Maps TABLE PARAM names to optional ``TIMESYS`` reference identifiers.
 
-    Only direct ``PARAM`` children of ``TABLE`` are considered.
+    Only the ``PARAM`` elements of a ``TABLE`` itself are considered.
 
     Args:
-        tree: GAVO stanxml root returned by ``votparse.readRaw``.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
 
     Returns:
         dict[str, str or None]: Param name to TIMESYS ``ID`` when ``PARAM/@ref`` is set.
     """
     refs: dict[str, str | None] = {}
-
-    def walk(node, text, attrs, childIter):
-        if node.name_ == "TABLE":
-            for child in childIter:
-                if child.name_ != "PARAM":
-                    continue
-                name = getattr(child, "name", None)
-                if not name:
-                    continue
-                ref = getattr(child, "ref", None)
-                refs[str(name)] = str(ref) if ref else None
-            return
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(walk)
-
-    tree.apply(walk)
+    for table in tree.iter_tables():
+        for param in table.params:
+            name = getattr(param, "name", None)
+            if not name:
+                continue
+            ref = getattr(param, "ref", None)
+            refs[str(name)] = str(ref) if ref else None
     return refs
 
 
-def extract_timesys_metadata_from_gavo(tree, column_of=None) -> TimesysMetadata:
-    """Extracts TIMESYS registry and TABLE cross-references from a GAVO tree.
+def extract_timesys_metadata(tree, column_of=None) -> TimesysMetadata:
+    """Extracts TIMESYS registry and TABLE cross-references from an Astropy VOTable tree.
 
     Args:
-        tree: GAVO stanxml root returned by ``votparse.readRaw``.
-        column_of (callable, optional): See ``extract_field_timesys_refs_from_gavo``.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
+        column_of (callable, optional): See ``extract_field_timesys_refs``.
 
     Returns:
         TimesysMetadata: Registry, field/param refs, and the first TIMESYS block.
     """
     from volightcurve.model import TimeSys
 
-    registry = extract_timesys_registry_from_gavo(tree)
-    field_refs = extract_field_timesys_refs_from_gavo(tree, column_of)
-    param_refs = extract_param_timesys_refs_from_gavo(tree)
+    registry = extract_timesys_registry(tree)
+    field_refs = extract_field_timesys_refs(tree, column_of)
+    param_refs = extract_param_timesys_refs(tree)
     if registry:
         default_timesys = next(iter(registry.values()))
     else:

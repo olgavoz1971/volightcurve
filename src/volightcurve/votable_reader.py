@@ -1,4 +1,4 @@
-"""Readers of declared VOTable metadata (GAVO tree): PhotDM, TIMESYS, COOSYS, INFO."""
+"""Readers of declared VOTable metadata (Astropy tree): PhotDM, TIMESYS, COOSYS, INFO."""
 
 import io
 import logging
@@ -15,28 +15,28 @@ from volightcurve.photdm import AsinhZeroPoint, ZeroPoint
 logger = logging.getLogger(__name__)
 
 
-def _apply_gavo_votable_metadata(volc_instance, gavo_tree, selected_table=None) -> None:
-    """Populates TIMESYS, COOSYS, and PhotDM metadata from a GAVO VOTable tree.
+def _apply_votable_metadata(volc_instance, vot_tree, selected_table=None) -> None:
+    """Populates TIMESYS, COOSYS, and PhotDM metadata from an Astropy VOTable tree.
 
     Args:
         volc_instance (VOLightCurve): Target instance to mutate in place.
-        gavo_tree: GAVO stanxml root from ``_gavo_votable_metadata_tree``.
+        vot_tree (astropy.io.votable.tree.VOTableFile): The parsed file.
         selected_table (astropy.io.votable.tree.TableElement, optional): The table in
             use. With it the calibrations and time systems are stored under the names of its
             columns.
     """
-    from volightcurve.time_reference import extract_timesys_metadata_from_gavo
+    from volightcurve.time_reference import extract_timesys_metadata
 
     column_of = _table_column_namer(selected_table, volc_instance.table)
-    ts_meta = extract_timesys_metadata_from_gavo(gavo_tree, column_of)
+    ts_meta = extract_timesys_metadata(vot_tree, column_of)
     volc_instance.timesys_by_id = ts_meta.registry
     volc_instance.field_timesys_ref = ts_meta.field_refs
     volc_instance.param_timesys_ref = ts_meta.param_refs
     volc_instance.timesys = ts_meta.default_timesys
-    volc_instance.coosys = extract_coosys(gavo_tree)
+    volc_instance.coosys = extract_coosys(vot_tree)
     # A column may have several calibrations (proposal 3.3); the two ways of linking add up.
-    volc_instance.calibrations = _extract_photdm_links(gavo_tree, column_of)
-    measurements, problems, guessed = _extract_measure_groups(gavo_tree, column_of)
+    volc_instance.calibrations = _extract_photdm_links(vot_tree, column_of)
+    measurements, problems, guessed = _extract_measure_groups(vot_tree, column_of)
     volc_instance.measurements = measurements
     volc_instance.measurements_from = "measure_groups" if measurements else None
     volc_instance.measure_group_problems = problems
@@ -85,6 +85,77 @@ def _table_column_namer(selected_table, table):
     return column_of
 
 
+def iter_votable_elements(vot_tree):
+    """Yields every element of an Astropy VOTable tree that the metadata readers use.
+
+    Astropy keeps the children of an element in lists by kind, and its own iterators do
+    not reach everything (``VOTableFile.iter_groups`` gives only the GROUPs of tables, and
+    ``ParamRef.get_ref`` fails in a GROUP of a RESOURCE). The order is: the element's
+    PARAMs, TIMESYS, COOSYS, GROUPs (each followed by its members, nested GROUPs
+    included), then for a RESOURCE its TABLEs (FIELDs, PARAMs, GROUPs) and its RESOURCEs.
+
+    Args:
+        vot_tree (astropy.io.votable.tree.VOTableFile): The parsed file.
+
+    Yields:
+        tuple: ``(element, table)``: the element, and the TABLE it belongs to (``None``
+            outside a TABLE).
+    """
+
+    def group(element, table):
+        yield element, table
+        for entry in element.entries:
+            if type(entry).__name__ == "Group":
+                yield from group(entry, table)
+            else:
+                yield entry, table
+
+    def container(element, table=None):
+        for kind in ("params", "time_systems", "coordinate_systems"):
+            for child in getattr(element, kind, None) or []:
+                yield child, table
+        for child in getattr(element, "groups", None) or []:
+            yield from group(child, table)
+
+    def resource(element):
+        yield element, None
+        yield from container(element)
+        for table in element.tables:
+            yield table, table
+            for field in table.fields:
+                yield field, table
+            yield from container(table, table)
+        for child in element.resources:
+            yield from resource(child)
+
+    yield from container(vot_tree)
+    for child in vot_tree.resources:
+        yield from resource(child)
+
+
+def _kind(element) -> str:
+    """The VOTable element name of an Astropy tree element (``FIELD``, ``PARAM``, ...)."""
+    return {
+        "Field": "FIELD", "Param": "PARAM", "Group": "GROUP", "FieldRef": "FIELDref",
+        "ParamRef": "PARAMref", "TableElement": "TABLE", "Table": "TABLE",
+        "Resource": "RESOURCE", "TimeSys": "TIMESYS", "CooSys": "COOSYS",
+    }.get(type(element).__name__, type(element).__name__)
+
+
+def _id_map(vot_tree) -> dict:
+    """Maps every ``ID`` of the tree to its element (FIELD, PARAM, GROUP, ...)."""
+    found = {}
+    for element, _table in iter_votable_elements(vot_tree):
+        element_id = getattr(element, "ID", None)
+        if element_id and _kind(element) not in ("FIELDref", "PARAMref"):
+            found.setdefault(str(element_id), element)
+    return found
+
+
+def _group_name(element) -> str:
+    return str(getattr(element, "name", None) or "").strip().lower()
+
+
 def _link_photdm_field_refs(
     tree,
     photcal_groups: dict[str, PhotDM],
@@ -102,81 +173,28 @@ def _link_photdm_field_refs(
     is added to the column's calibrations unless it is already there.
 
     Args:
-        tree: GAVO stanxml root from ``votparse.parse``.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
         photcal_groups (dict): ``photcal`` GROUP ``ID`` to ``PhotDM`` instances.
         dm_map (dict): Column name to its list of ``PhotDM``, mutated in place.
         column_of (callable, optional): Gives the column of a FIELD
             (``_table_column_namer``).
     """
-
-    def walk(node, text, attrs, childIter):
-        if node.name_ == "TABLE":
-            for child in childIter:
-                if child.name_ != "FIELD":
-                    continue
-                field_name = getattr(child, "name", None)
-                group_ref = getattr(child, "ref", None)
-                if not field_name or not group_ref:
-                    continue
-                photdm = photcal_groups.get(str(group_ref))
-                if photdm is None:
-                    continue
-                key = column_of(getattr(child, "id", None) or getattr(child, "ID", None), field_name)
-                if key is None:
-                    continue
-                photdms = dm_map.setdefault(key, [])
-                if all(photdm is not other for other in photdms):
-                    photdms.append(photdm)
-            return
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(walk)
-
-    tree.apply(walk)
-
-
-def _declared_unit_syntax(tree) -> str | None:
-    """Returns the unit syntax a VOTable declares through its version.
-
-    VOTable 1.4 and later write units in VOUnit; earlier versions in the CDS syntax.
-    Astropy parses the columns of the same file by this rule, so a zero point parsed
-    by it is the same unit as the columns it calibrates.
-
-    Args:
-        tree: GAVO ``VOTABLE`` root node.
-
-    Returns:
-        str or None: ``"vounit"`` or ``"cds"``; ``None`` when the version is not
-            readable (the node is not a ``VOTABLE`` root, or the version is malformed).
-    """
-    version = getattr(tree, "version", None)
-    try:
-        major_minor = tuple(int(part) for part in str(version).split(".")[:2])
-    except ValueError:
-        return None
-    return "vounit" if major_minor >= (1, 4) else "cds"
-
-
-def _parse_declared_unit(text: str | None, syntax: str | None):
-    """Parses a unit text once, in the syntax the file declares.
-
-    Args:
-        text (str, optional): Unit text as written in the file (internal form).
-        syntax (str, optional): ``"vounit"`` or ``"cds"``.
-
-    Returns:
-        astropy.units.UnitBase or None: The unit; ``None`` when there is no text or
-            syntax, or the text does not parse in that syntax.
-    """
-    if text is None or syntax is None:
-        return None
-    import astropy.units as u
-
-    try:
-        unit = u.Unit(text, format=syntax, parse_strict="silent")
-    except (ValueError, TypeError):
-        return None
-    return None if isinstance(unit, u.UnrecognizedUnit) else unit
+    for element, _table in iter_votable_elements(tree):
+        if _kind(element) != "FIELD":
+            continue
+        field_name = getattr(element, "name", None)
+        group_ref = getattr(element, "ref", None)
+        if not field_name or not group_ref:
+            continue
+        photdm = photcal_groups.get(str(group_ref))
+        if photdm is None:
+            continue
+        key = column_of(getattr(element, "ID", None), field_name)
+        if key is None:
+            continue
+        photdms = dm_map.setdefault(key, [])
+        if all(photdm is not other for other in photdms):
+            photdms.append(photdm)
 
 
 def _declared_float(value) -> float | None:
@@ -243,12 +261,13 @@ def _declared_text(value) -> str | None:
 
 
 def extract_photdm(tree):
-    """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata.
+    """Reads the IVOA PhotDM ``photcal`` GROUPs of a VOTable.
 
     See ``_extract_photdm_links`` for the rules.
 
     Args:
-        tree: The GAVO VOTable tree node/element to parse.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file
+            (``astropy.io.votable.parse``).
 
     Returns:
         dict: Column references (strings) to their lists of PhotDM instances.
@@ -257,10 +276,9 @@ def extract_photdm(tree):
 
 
 def _extract_photdm_links(tree, column_of=_declared_column_name):
-    """GAVO tree walker for IVOA PhotDM ``photcal`` GROUP metadata.
+    """Reads the IVOA PhotDM ``photcal`` GROUPs of an Astropy VOTable tree.
 
-    Traverses a GAVO-parsed VOTable tree and resolves photometric calibration
-    groups linked to photometry columns. Handles inline ``PARAM`` entries and
+    Resolves photometric calibration groups linked to photometry columns. Handles inline ``PARAM`` entries and
     ``PARAMref`` indirection (the pattern used by modern VO publishers such as
     DaCHS/UPJS TAP services), plus ``FIELD/@ref`` links to ``photcal`` GROUP
     ``@ID`` values (Gaia DR3 ARI epoch photometry). The GROUP's ``DESCRIPTION``
@@ -284,35 +302,38 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
     - ``photCalIdentifier`` (utype ``photDM:PhotCal.identifier``) becomes
       ``PhotCal.identifier`` (proposal 3.3).
 
+    Units are those Astropy parsed, in the syntax the file declares through its version
+    (VOUnit from VOTable 1.4, CDS before), as it parses the columns: a zero point is
+    then the same unit as the columns it calibrates. A unit Astropy does not recognise
+    is kept as text only.
+
     Args:
-        tree: The GAVO VOTable tree node/element to parse.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
         column_of (callable, optional): Gives the column of a FIELD
             (``_table_column_namer``); default the name the file declares.
 
     Returns:
         dict: Column names (exact spelling) to their lists of ``PhotDM``.
     """
-    id_map = {}
+    import astropy.units as u
 
-    def map_ids(node, text, attrs, childIter):
-        node_id = getattr(node, "id", None) or getattr(node, "ID", None)
-        if node_id:
-            id_map[node_id] = node
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(map_ids)
-
-    tree.apply(map_ids)
-    unit_syntax = _declared_unit_syntax(tree)
-
+    id_map = _id_map(tree)
     dm_map: dict[str, list] = {}
     photcal_groups: dict[str, PhotDM] = {}
 
     def column_of_fieldref(ref) -> str | None:
-        target = id_map.get(ref)
-        if getattr(target, "name_", None) != "FIELD":
+        target = id_map.get(str(ref))
+        if _kind(target) != "FIELD":
             return str(ref)
         return column_of(ref, getattr(target, "name", None))
+
+    def unit_of(param):
+        """The unit Astropy parsed (``None`` when it did not recognise it), and its text."""
+        unit = getattr(param, "unit", None)
+        text = to_internal(unit)
+        if unit is None or isinstance(unit, u.UnrecognizedUnit):
+            return None, text
+        return unit, text
 
     UT_FLUX = "photDM:PhotCal.zeroPoint.flux.value"
     # The PhotDM 1.1 UType (REC Appendix C; section 3.4.2). ``...referenceMagnitudeValue``
@@ -328,8 +349,8 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
     UT_FILTER_SPEC = "photDM:PhotometryFilter.spectralLocation.value"
     UT_IDENTIFIER = "photDM:PhotCal.identifier"
 
-    def process_group(node, text, attrs, childIter):
-        if node.name_ == "GROUP" and str(getattr(node, "name", None) or "").strip().lower() == "photcal":
+    for node, _table in iter_votable_elements(tree):
+        if _kind(node) == "GROUP" and _group_name(node) == "photcal":
             cal_params = {}
             filter_params = {
                 "filter_id": None,
@@ -338,22 +359,21 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                 "spectral_location_unit": None,
             }
             target_cols = []
-            description = None
-            group_id = getattr(node, "id", None) or getattr(node, "ID", None)
-            for child in childIter:
+            description = _clean_text(getattr(node, "description", None))
+            group_id = getattr(node, "ID", None)
+            for child in node.entries:
                 target_param = None
                 role_utype = (getattr(child, "utype", None) or "").lower()
-
-                if child.name_ == "PARAM":
+                kind = _kind(child)
+                if kind == "PARAM":
                     target_param = child
-                elif child.name_ == "PARAMref":
-                    target_param = id_map.get(getattr(child, "ref", None))
-                elif child.name_ == "FIELDref":
+                elif kind == "PARAMref":
+                    found = id_map.get(str(getattr(child, "ref", None)))
+                    target_param = found if _kind(found) == "PARAM" else None
+                elif kind == "FIELDref":
                     ref = getattr(child, "ref", None)
                     if ref:
                         target_cols.append(ref)
-                elif child.name_ == "DESCRIPTION":
-                    description = _clean_text(getattr(child, "text_", None))
 
                 if target_param is not None:
                     ut = role_utype or (getattr(target_param, "utype", None) or "").lower()
@@ -361,18 +381,16 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                     if ut == UT_FLUX.lower():
                         value = _declared_float(target_param.value)
                         if value is not None:
-                            unit_text = to_internal(getattr(target_param, "unit", None))
-                            # Parsed once, in the file's declared syntax, and attached to
-                            # the value; the text is kept verbatim. Text that does not
-                            # parse in that syntax is passed on as before.
-                            unit = _parse_declared_unit(unit_text, unit_syntax)
+                            # Parsed by Astropy in the file's declared syntax and attached
+                            # to the value. A unit it does not recognise is passed on as text.
+                            unit, unit_text = unit_of(target_param)
                             cal_params["zp_flux"] = value if unit is None else value * unit
                             cal_params["zp_flux_unit"] = unit_text
                     elif ut in (UT_MAG.lower(), UT_MAG_LEGACY.lower()):
                         value = _declared_float(target_param.value)
                         if value is not None:
                             cal_params["zp_mag"] = value
-                            cal_params["zp_mag_unit"] = target_param.unit
+                            cal_params["zp_mag_unit"] = unit_of(target_param)[1]
                     elif ut == UT_MAG_SYS.lower():
                         cal_params["mag_sys"] = _declared_text(target_param.value)
                     elif ut == UT_ZP_TYPE.lower():
@@ -396,9 +414,7 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                         value = _declared_float(target_param.value)
                         if value is not None:
                             filter_params["spectral_location"] = value
-                            filter_params["spectral_location_unit"] = getattr(
-                                target_param, "unit", None
-                            )
+                            filter_params["spectral_location_unit"] = unit_of(target_param)[1]
 
             phot_filter = PhotometryFilter(**filter_params)
             photcal = PhotCal(
@@ -423,11 +439,6 @@ def _extract_photdm_links(tree, column_of=_declared_column_name):
                 if all(photdm is not other for other in photdms):
                     photdms.append(photdm)
 
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(process_group)
-
-    tree.apply(process_group)
     _link_photdm_field_refs(tree, photcal_groups, dm_map, column_of=column_of)
     return dm_map
 
@@ -444,7 +455,7 @@ def _extract_measure_groups(tree, column_of=_declared_column_name):
     ``problems()`` are reported by ``VOLightCurve.calibration_problems``.
 
     Args:
-        tree: GAVO stanxml root.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
         column_of (callable, optional): Gives the column of a FIELD.
 
     Returns:
@@ -454,53 +465,36 @@ def _extract_measure_groups(tree, column_of=_declared_column_name):
     """
     from volightcurve.measurement import Measurement
 
-    id_map = {}
-
-    def map_ids(node, text, attrs, childIter):
-        node_id = getattr(node, "id", None) or getattr(node, "ID", None)
-        if node_id:
-            id_map[node_id] = node
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(map_ids)
-
-    tree.apply(map_ids)
+    id_map = _id_map(tree)
     measurements, problems, guessed = [], [], []
-
-    def process(node, text, attrs, childIter):
-        if node.name_ == "GROUP" and str(getattr(node, "name", None) or "").strip().lower() == "measure":
-            group_id = getattr(node, "id", None) or getattr(node, "ID", None)
-            label = f"measure GROUP {group_id!r}" if group_id else "measure GROUP (without ID)"
-            members, description, in_other_table = {}, None, False
-            for child in childIter:
-                if child.name_ == "DESCRIPTION":
-                    description = _clean_text(getattr(child, "text_", None))
-                if child.name_ != "FIELDref":
-                    continue
-                ref = getattr(child, "ref", None)
-                target = id_map.get(ref)
-                if getattr(target, "name_", None) != "FIELD":
-                    problems.append((label, f"Its FIELDref {ref!r} names no FIELD; the member is left out."))
-                    continue
-                column = column_of(ref, getattr(target, "name", None))
-                if column is None:
-                    in_other_table = True  # a group of another table
-                    continue
-                ucd = _clean_text(getattr(child, "ucd", None))
-                if not ucd:
-                    ucd = _clean_text(getattr(target, "ucd", None)) or ""
-                    guessed.append(f"the role of {column} in {label} was taken from its FIELD UCD {ucd!r}")
-                members[column] = ucd
-            if members and not in_other_table:
-                measurements.append(Measurement(members, description=description, group_id=group_id))
-            elif members:
-                problems.append((label, "Its members are in more than one table; it is not used."))
-            return
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(process)
-
-    tree.apply(process)
+    for node, _table in iter_votable_elements(tree):
+        if _kind(node) != "GROUP" or _group_name(node) != "measure":
+            continue
+        group_id = getattr(node, "ID", None)
+        label = f"measure GROUP {group_id!r}" if group_id else "measure GROUP (without ID)"
+        members, in_other_table = {}, False
+        description = _clean_text(getattr(node, "description", None))
+        for child in node.entries:
+            if _kind(child) != "FIELDref":
+                continue
+            ref = getattr(child, "ref", None)
+            target = id_map.get(str(ref))
+            if _kind(target) != "FIELD":
+                problems.append((label, f"Its FIELDref {ref!r} names no FIELD; the member is left out."))
+                continue
+            column = column_of(ref, getattr(target, "name", None))
+            if column is None:
+                in_other_table = True  # a group of another table
+                continue
+            ucd = _clean_text(getattr(child, "ucd", None))
+            if not ucd:
+                ucd = _clean_text(getattr(target, "ucd", None)) or ""
+                guessed.append(f"the role of {column} in {label} was taken from its FIELD UCD {ucd!r}")
+            members[column] = ucd
+        if members and not in_other_table:
+            measurements.append(Measurement(members, description=description, group_id=group_id))
+        elif members:
+            problems.append((label, "Its members are in more than one table; it is not used."))
     return measurements, problems, guessed
 
 
@@ -589,98 +583,70 @@ def _declared_infos(astro_tree, selected_table) -> list[dict]:
     return found
 
 
-def _gavo_votable_metadata_tree(payload: bytes):
-    """Builds a GAVO ``VOTABLE`` tree for metadata walkers without row decode.
-
-    ``votparse.parse`` always yields ``tableparser.Rows`` at ``<DATA>``; that
-    iterator must not be consumed (no ``list(rows)``), which avoids BINARY decode
-    failures while preserving PARAMref resolution in photcal GROUPs.
+def _votable_tree(payload: bytes):
+    """Parses VOTable bytes into an Astropy tree for the metadata readers.
 
     Args:
         payload (bytes): Raw VOTable bytes.
 
     Returns:
-        GAVO ``V.VOTABLE`` root for ``extract_photdm`` / TIMESYS walkers.
-
-    Raises:
-        ImportError: When the GAVO VOTable stack is not installed.
-        ValueError: When parsing completes without a ``VOTABLE`` root node.
+        astropy.io.votable.tree.VOTableFile: The parsed file.
     """
-    try:
-        from gavo.votable import tableparser, votparse
-        from gavo.votable.model import VOTable as V
-    except ImportError as exc:
-        raise ImportError(
-            "Reading a VOTable needs the GAVO VOTable stack. Install it with "
-            "'pip install volightcurve[read]'. Writing a VOTable does not need it."
-        ) from exc
+    import astropy.io.votable as vot
 
-    votable_node = None
-    for element in votparse.parse(io.BytesIO(payload), {V.VOTABLE}):
-        if isinstance(element, tableparser.Rows):
-            continue
-        if type(element).__name__ == "VOTABLE":
-            votable_node = element
-    if votable_node is None:
-        raise ValueError("GAVO metadata parse did not yield a VOTABLE root.")
-    return votable_node
+    return vot.parse(io.BytesIO(payload))
 
 
-def _gavo_votable_tree_from_source(file_path):
-    """Parses VOTable metadata into a GAVO stanxml tree (no row materialisation).
+def _votable_tree_from_source(file_path):
+    """Parses a VOTable file or stream into an Astropy tree for the metadata readers.
 
     Args:
         file_path (str or file-like): Path or stream containing VOTable bytes.
 
     Returns:
-        GAVO stanxml tree root for metadata walkers.
+        astropy.io.votable.tree.VOTableFile: The parsed file.
     """
-    return _gavo_votable_metadata_tree(_read_votable_payload(file_path))
+    return _votable_tree(_read_votable_payload(file_path))
 
 
 def extract_timesys(tree):
-    """GAVO tree walker for the default ``TIMESYS`` metadata block.
+    """Reads the default ``TIMESYS`` of a VOTable.
 
     Args:
-        tree: The GAVO VOTable tree node/element to parse.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
 
     Returns:
         TimeSys: The first ``TIMESYS`` element in document order, or an empty default.
     """
-    from volightcurve.time_reference import extract_timesys_metadata_from_gavo
+    from volightcurve.time_reference import extract_timesys_metadata
 
-    return extract_timesys_metadata_from_gavo(tree).default_timesys
+    return extract_timesys_metadata(tree).default_timesys
 
 
 def extract_coosys(tree):
-    """GAVO tree walker for IVOA ``COOSYS`` metadata.
+    """Reads the IVOA ``COOSYS`` of a VOTable (the last one in document order).
 
     Preserves absent ``@epoch`` attributes as ``None`` rather than inventing a
     default proper-motion epoch.
 
     Args:
-        tree: The GAVO VOTable tree node/element to parse.
+        tree (astropy.io.votable.tree.VOTableFile): The parsed file.
 
     Returns:
         CooSys or None: Populated coordinate-system metadata when present.
     """
     data = {"coosys_id": "system", "epoch": None, "system": None}
-
-    def find_cs(node, text, attrs, childIter):
-        if node.name_ == "COOSYS":
-            data["coosys_id"] = attrs.get("ID", "system")
-            data["system"] = attrs.get("system")
-            epoch = attrs.get("epoch")
-            if epoch is not None:
-                try:
-                    data["epoch"] = float(epoch)
-                except (TypeError, ValueError):
-                    data["epoch"] = epoch
-        for child in childIter:
-            if hasattr(child, "apply"):
-                child.apply(find_cs)
-
-    tree.apply(find_cs)
+    for element, _table in iter_votable_elements(tree):
+        if _kind(element) != "COOSYS":
+            continue
+        data["coosys_id"] = getattr(element, "ID", None) or "system"
+        data["system"] = getattr(element, "system", None)
+        epoch = getattr(element, "epoch", None)
+        if epoch is not None:
+            try:
+                data["epoch"] = float(epoch)
+            except (TypeError, ValueError):
+                data["epoch"] = epoch
     if not data["system"]:
         return None
     return CooSys(

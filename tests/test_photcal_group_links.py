@@ -18,7 +18,7 @@ from __future__ import annotations
 import io
 
 import pytest
-from gavo.votable import votparse
+from astropy.io.votable import parse
 
 from volightcurve import VOLightCurve
 from volightcurve.votable_reader import extract_photdm
@@ -246,5 +246,5 @@ def test_columns_of_another_table_get_no_link():
 
 
 def test_extract_photdm_keeps_returning_the_links_only():
-    links = extract_photdm(votparse.readRaw(io.BytesIO(_gaia_transit_votable())))
+    links = extract_photdm(parse(io.BytesIO(_gaia_transit_votable())))
     assert isinstance(links, dict) and len(links) == 15

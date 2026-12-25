@@ -364,10 +364,9 @@ pytest -q
 
 ## Dependencies
 
-- Core (writing a VOTable): ``numpy``, ``astropy``.
-- Reading a VOTable (``pip install volightcurve[read]``): ``pyOpenSSL`` (required by GAVO at
-  import) and the GAVO VOTable utilities (``gavoutils`` / ``gavostc`` / ``gavovot`` tarballs).
-  Without them ``read_lightcurve`` raises an ``ImportError`` that says so.
+- ``numpy`` and ``astropy``, for reading and writing. A VOTable is read with Astropy only:
+  the table data and the declared metadata (``PHOTCAL`` and ``measure`` groups,
+  ``TIMESYS``, ``COOSYS``) come from one ``astropy.io.votable`` tree.
 
 Optional for the example plots: ``matplotlib``.
 
