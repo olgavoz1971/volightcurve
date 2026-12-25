@@ -182,6 +182,53 @@ def test_write_vo_lightcurve_links_time_epoch_to_the_written_timesys():
     assert f'ref="{ts_id}"' in xml
 
 
+def test_a_time_column_with_its_own_time_system_keeps_it_through_a_round_trip():
+    """A topocentric ``jd`` next to a heliocentric ``hjd``: two TIMESYS, each FIELD refers to its own."""
+    from volightcurve import Measurement, PhotDM, PhotometryFilter, TimeSys
+
+    t = Table()
+    t["hjd"] = np.array([2459000.1, 2459000.2])
+    t["jd"] = np.array([2459000.0995, 2459000.1995])
+    t["mag"] = np.array([12.5, 12.6])
+    for name, ucd in (("hjd", "time.epoch"), ("jd", "time.epoch"), ("mag", "phot.mag")):
+        t[name].info.meta = {"ucd": ucd}
+    measurement = Measurement({"hjd": "time.epoch;meta.main", "jd": "time.start", "mag": "phot.mag"})
+    band = PhotDM(photometry_filter=PhotometryFilter(name="TEST_BAND"))
+    buf = io.BytesIO()
+    write_vo_lightcurve(
+        buf, t, "t", refposition="HELIOCENTER", timescale="UTC", timeorigin=0.0, binary=False,
+        calibrations={"mag": [band]}, measurements=[measurement],
+        time_systems={"jd": TimeSys(refposition="TOPOCENTER", timeorigin=0.0, timescale="UTC")},
+    )
+    xml = buf.getvalue().decode("utf-8")
+    assert 'ref="ts"' in _named_field(xml, "hjd")
+    assert 'ref="ts_jd"' in _named_field(xml, "jd")
+    assert re.search(r'<TIMESYS ID="ts_jd" refposition="TOPOCENTER"', xml)
+
+    buf.seek(0)
+    read = VOLightCurve(buf, strict=True)
+    out = io.BytesIO()
+    read.write_votable(out, "t", binary=False)
+    again = out.getvalue().decode("utf-8")
+    assert 'ref="ts"' in _named_field(again, "hjd") and 'ref="ts_jd"' in _named_field(again, "jd")
+    assert re.search(r'<TIMESYS ID="ts" refposition="HELIOCENTER"', again)
+    assert re.search(r'<TIMESYS ID="ts_jd" refposition="TOPOCENTER"', again)
+
+
+def test_time_systems_must_name_a_time_column():
+    from volightcurve import TimeSys
+
+    t = Table()
+    t["jd"] = np.array([2459000.1])
+    t["mag"] = np.array([12.5])
+    t = annotate_vo_roles(t)
+    with pytest.raises(ValueError, match="not time columns"):
+        write_vo_lightcurve(
+            io.BytesIO(), t, "t", **declared(t), timeorigin=0.0, refposition="TOPOCENTER",
+            timescale="UTC", time_systems={"mag": TimeSys(refposition="HELIOCENTER", timeorigin=0.0)},
+        )
+
+
 if __name__ == "__main__":
     test_volightcurve_write()
 

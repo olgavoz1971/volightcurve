@@ -1368,8 +1368,10 @@ class VOLightCurve:
 
         Time system, calibration and measurements come from this instance
         (``timesys``, ``calibrations`` and ``measurements``). ``refposition``, ``timescale``
-        and ``timeorigin`` override the instance values when given. Refer to
-        `write_vo_lightcurve` for detailed argument descriptions.
+        and ``timeorigin`` override the instance values when given. A time column that
+        was read with another ``TIMESYS`` than the default keeps it (``time_systems`` of
+        `write_vo_lightcurve`). Refer to `write_vo_lightcurve` for detailed argument
+        descriptions.
         """
         if refposition is None:
             refposition = self.timesys.refposition
@@ -1395,6 +1397,16 @@ class VOLightCurve:
         )
         write_kwargs["calibrations"] = self.calibrations
         write_kwargs["measurements"] = self.measurements
+        # A time column that references another TIMESYS than the default keeps it.
+        other_systems = {
+            name: self.timesys_by_id[ref]
+            for name, ref in (self.field_timesys_ref or {}).items()
+            if name in self.table.colnames
+            and ref in (self.timesys_by_id or {})
+            and self.timesys_by_id[ref] is not self.timesys
+        }
+        if other_systems:
+            write_kwargs["time_systems"] = other_systems
         if self.coosys is not None:
             write_kwargs.update(
                 coosys_id=self.coosys.coosys_id,

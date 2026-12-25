@@ -549,6 +549,7 @@ def write_vo_lightcurve(
     infos: list[dict] | None = None,
     table_params: list[dict] | None = None,
     measurements: list | None = None,
+    time_systems: dict | None = None,
 ):
     """Writes a lightcurve to a compliant IVOA VOTable (v1.4) XML file/stream.
 
@@ -623,11 +624,19 @@ def write_vo_lightcurve(
         measurements (list of Measurement, optional): The measurements, written as
             ``GROUP name="measure"`` (proposal 3.2). Taken from
             ``table_data.measurements`` when omitted.
+        time_systems (dict, optional): Time column name to the ``TimeSys`` of that column,
+            for a time column whose system differs from ``refposition``, ``timescale`` and
+            ``timeorigin`` (for example a topocentric ``jd`` next to a heliocentric ``hjd``;
+            proposal 3.2 allows several times that differ in the ``TIMESYS`` they reference).
+            Each distinct ``TimeSys`` is written as its own ``TIMESYS`` after the default
+            one, and the column's ``FIELD/@ref`` points at it. Its ``timeorigin`` is required.
 
     Raises:
         TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
         ValueError: When the measurements or calibrations break the rules above, or when an entry of ``table_params`` has no ``name`` or ``value`` or
             repeats the name of a PARAM already written.
+            Also when a key of ``time_systems`` is not a time column (``time.epoch``) or its
+            ``TimeSys`` has no ``timeorigin``.
     """
     import astropy.io.votable as vot
     from astropy.io.votable.tree import Param, Info, TimeSys, CooSys as VOTableCooSys
@@ -697,6 +706,26 @@ def write_vo_lightcurve(
         res.time_systems.append(ts)
         timesys_id = ts.ID
 
+    # One more TIMESYS per distinct time system of time_systems (column name -> TimeSys).
+    column_timesys_id: dict[str, str] = {}
+    written: dict[int, str] = {}
+    for column, system in (time_systems or {}).items():
+        if system.timeorigin is None:
+            raise ValueError(
+                f"The time system of column {column!r} has no timeorigin; a TIMESYS needs one."
+            )
+        if id(system) not in written:
+            extra = TimeSys(
+                ID="ts_" + re.sub(r"\W", "_", str(column)),
+                refposition=system.refposition or "UNKNOWN",
+                timescale=system.timescale or "UNKNOWN",
+                timeorigin=str(system.timeorigin),
+                config={'version_1_4_or_later': True},
+            )
+            res.time_systems.append(extra)
+            written[id(system)] = extra.ID
+        column_timesys_id[column] = written[id(system)]
+
     if coosys_system is not None:
         cs = VOTableCooSys(
             ID=coosys_id or "system",
@@ -722,10 +751,17 @@ def write_vo_lightcurve(
         if DEFAULT_TIME_EPOCH_UCD in ucd:
             time_field_ids.append(f.name)
             f.ucd = ucd
-            if timesys_id:
+            if f.name in column_timesys_id:
+                f.ref = column_timesys_id[f.name]
+            elif timesys_id:
                 f.ref = timesys_id
         elif ucd:
             f.ucd = ucd
+    not_time = sorted(set(column_timesys_id) - set(time_field_ids))
+    if not_time:
+        raise ValueError(
+            f"time_systems names columns that are not time columns (time.epoch): {not_time}."
+        )
 
     if not time_field_ids:
         raise ValueError(
