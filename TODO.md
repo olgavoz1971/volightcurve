@@ -4,6 +4,15 @@ Open tickets for volightcurve. Newest first.
 
 ## Derive a magnitude error from the measure group (opened 2026-12-22)
 
+**Done 2026-12-25** (`a75f084`). Implemented as proposed below, with one change
+in the order: in the measure-group path the flux error comes first, and the
+signal-to-noise ratio is used only when the flux has no error. This follows
+proposal 3.5 ("or 1.0857 / SNR when only the ratio is given", line 352; and
+rule 4 of "Couple the columns", lines 331-332), not the calibration-group path,
+which keeps the ratio first. Test:
+`test_magnitude_error_from_the_flux_of_its_measure_group` in
+`tests/test_derive_mag_error.py`.
+
 **Problem.** `VOLightCurve.derive_mag_error` (`src/volightcurve/lightcurve.py:911`)
 looks for the flux and the flux error only in the calibration (PHOTCAL) group
 of the magnitude (`columns_in_group`, lines 957-959). It does not use the
