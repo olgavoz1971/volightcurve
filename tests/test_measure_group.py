@@ -162,10 +162,24 @@ def test_writer_refuses_what_it_cannot_write():
     calibrations["g_flux"][1].photcal.identifier = calibrations["g_flux"][0].photcal.identifier
     with pytest.raises(ValueError, match="each needs its own"):
         _written(table, calibrations, measurements)
+
+
+def test_a_column_in_no_group_is_written_as_it_is():
+    """A magnitude that is the value of no measurement and has no calibration (AAVSO
+    ``cmag``) is written unchanged, in no group."""
+    import re
+
+    import numpy as np
+    from astropy.table import Column
+
     table, calibrations, measurements = _gaia_like()
-    # An ancillary member is not a value; a PHOTCAL group calibrates values (proposal 3.3).
-    with pytest.raises(ValueError, match="value of no measurement"):
-        _written(table, {**calibrations, "bkg": [calibrations["g_flux"][0]]}, measurements)
+    table.add_column(Column(np.array([12.5, 12.6]), name="cmag", unit="mag", meta={"ucd": "phot.mag"}))
+    text = _written(table, calibrations, measurements)
+    assert re.search(r'<FIELD [^>]*name="cmag"[^>]*ucd="phot.mag"[^>]*unit="mag"', text) or re.search(
+        r'<FIELD [^>]*name="cmag"[^>]*unit="mag"[^>]*ucd="phot.mag"', text)
+    groups = "".join(re.findall(r"<GROUP .*?</GROUP>", text, re.S))
+    assert '"cmag"' not in groups
+
 
 
 def test_a_converted_column_joins_the_measurement_of_its_source():

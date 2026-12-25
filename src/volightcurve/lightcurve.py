@@ -28,7 +28,6 @@ from volightcurve.photcal_check import PhotCalError
 from volightcurve.column_links import (
     ColumnLink,
     columns_in_group,
-    crowded_groups,
     error_link,
     time_link,
 )
@@ -250,7 +249,9 @@ class VOLightCurve:
                 elements, selects one by Astropy table ``ID``, name, or zero-based index.
             strict (bool, optional): ``True`` reads only what a VOTable declares: no column
                 roles from names, no ``JD0`` from comments, and a file that is not a VOTable
-                is rejected. Used to validate issued products. Defaults to ``False``
+                is rejected. A file without ``measure`` groups gets its measurements from
+                declared links only (no "only candidate of the table"). Used to validate
+                issued products. Defaults to ``False``
                 (tolerant: the interpretation module runs on what the file carries loosely).
             correct_units (bool, optional): ``True`` (default) quotes electron-like units
                 (``electron.s-1`` becomes ``'electron'.s**-1``) in the VOTable bytes before
@@ -283,6 +284,8 @@ class VOLightCurve:
         self.measurements_from: str | None = None
         # (label, sentence) for members of measure GROUPs that could not be read
         self.measure_group_problems: list[tuple[str, str]] = []
+        # (column, sentence) for photcal groups the reader found crowded when it paired
+        self.pairing_problems: list[tuple[str, str]] = []
         self.votable_description: str | None = None  # VOTABLE-level DESCRIPTION
         self.infos: list[dict] = []  # INFO elements as the file declared them
         self._table_id = table_id
@@ -364,6 +367,7 @@ class VOLightCurve:
         instance.measurements = []
         instance.measurements_from = None
         instance.measure_group_problems = []
+        instance.pairing_problems = []
         instance.correct_units = False
         instance.unit_corrections = []
         instance.votable_description = None
@@ -652,8 +656,9 @@ class VOLightCurve:
         - everything ``conversion_problems`` reports for the column: missing zero
           points, a zero-point unit that does not parse, a column without a unit, a
           column unit not equivalent to the zero-point unit (``Jy`` and ``mJy`` are
-          equivalent). An error column is judged with the units of the kind it is
-          the error of.
+          equivalent). An error or signal-to-noise column of a measurement is judged
+          with the calibrations of its value, and the units of the kind it is the
+          error of.
 
         It also reports, under the label of the GROUP (``"measure GROUP 'id'"``) or of
         the first value, what breaks the rules of a measurement
@@ -664,10 +669,10 @@ class VOLightCurve:
         ``FIELD/@ref`` to another) is no problem: the links add up (our proposal,
         sections 3.2 and 3.3).
 
-        Without measurements, or with measurements the reader built from a VOTable's
-        photcal groups, it also reports a photcal group with two values or two errors of the same kind
+        It also reports a photcal group with two values or two errors of the same kind
         (flux or magnitude), under each of these columns: the group then does not say
-        which error belongs to which value. This is our convention, not an IVOA rule
+        which error belongs to which value. The reader checks the groups when it pairs
+        the columns (``pairing_problems``). This is our convention, not an IVOA rule
         (``docs/conventions.md``, rule 3.2).
 
         It also reports every unit the reader corrected (``unit_corrections``): an
@@ -686,9 +691,22 @@ class VOLightCurve:
         flux_like = set(self.get_flux_colnames()) | set(self.get_flux_error_colnames())
         mag_like = set(self.get_mag_colnames()) | set(self.get_mag_error_colnames())
         findings: dict[str, list[str]] = {}
-        for column, photdm in (
+        pairs = [
             (column, photdm) for column, photdms in self.calibrations.items() for photdm in (photdms or [None])
-        ):
+        ]
+        # An error or ratio is judged with the calibrations of its value, by its measurement.
+        from volightcurve.measurement import OF_VALUE_ROLES
+
+        judged = {column for column, _ in pairs}
+        for measurement in self.measurements:
+            for name in measurement.members:
+                if name in judged or measurement.role(name) not in OF_VALUE_ROLES:
+                    continue
+                owner = measurement.owner_of(name)
+                for photdm in self.calibrations.get(owner) or [] if owner is not None else []:
+                    pairs.append((name, photdm))
+                judged.add(name)
+        for column, photdm in pairs:
             if column not in self.table.colnames:
                 same_but_case = [name for name in self.table.colnames if name.lower() == str(column).lower()]
                 hint = f" (the table has {same_but_case[0]!r}; names must match exactly)" if same_but_case else ""
@@ -734,9 +752,10 @@ class VOLightCurve:
             findings.setdefault(label, []).append(problem)
         # Old-style pairing only: with declared measurements the pairing is theirs, and
         # one photcal group may calibrate several values (ticket "Proposed annotation").
-        if not self.measurements or self.measurements_from == "photcal_groups":
-            for column, message in crowded_groups(self).items():
-                findings.setdefault(column, []).append(message)
+        # The reader checks the groups when it pairs, before it keeps calibrations for
+        # values only.
+        for column, message in getattr(self, "pairing_problems", None) or []:
+            findings.setdefault(column, []).append(message)
         corrections = getattr(self, "unit_corrections", None) or []
         if corrections:
             from volightcurve.unit_correction import unit_correction_sentence
@@ -909,27 +928,17 @@ class VOLightCurve:
             return
 
     def derive_mag_error(self, mag_col_name):
-        """Derives the uncertainty of a magnitude column from its own calibration group.
+        """Derives the uncertainty of a magnitude column from its measurement.
 
-        For a file that gives a magnitude but no magnitude error, the error is derived
-        from the columns of the same PHOTCAL group as the magnitude (the columns
-        sharing its ``PhotDM``). Without checking one source against another:
-
-        1. a signal-to-noise column, through the zero point's ``snr_to_mag_err``. A
-           provider that gives one (Gaia DR4 ``g_flux_over_error``) hints with it how
-           magnitude errors are meant to be computed. It is recognised by UCD, never
-           by name: the first UCD word is ``stat.snr``, the column is in the
-           magnitude's calibration group, and it has no unit or a dimensionless one;
-        2. otherwise a flux column and its flux error column, through the zero
-           point's ``flux_err_to_mag_err``.
-
-        When the file has ``measure`` groups (proposal 3.2), the sources come from
-        the measure group whose value is the magnitude instead: a flux value of that
-        group is the same measurement given as a flux (proposal 3.2), and its error
-        is carried over (proposal 3.5, "Derive a missing magnitude error"). There the
-        flux's own error comes first and its signal-to-noise ratio is used only when
-        the flux has no error ("or 1.0857 / SNR when only the ratio is given"). The
-        magnitude's calibration group gives the zero point's scale, as before.
+        The sources come from the measurement whose value is the magnitude (declared by
+        a ``measure`` group, or built by the reader). A flux value of that measurement is
+        the same measurement given as a flux (proposal 3.2), and its error is carried
+        over (proposal 3.5, "Derive a missing magnitude error"). The flux's own error
+        comes first; its signal-to-noise ratio is used only when the flux has no error
+        ("or 1.0857 / SNR when only the ratio is given"). A signal-to-noise ratio is
+        recognised by UCD, never by name (first UCD word ``stat.snr``), and must have no
+        unit or a dimensionless one. The magnitude's calibration gives the zero point's
+        scale.
 
         The zero point's scale decides the formula (Pogson today; an asinh scale
         refuses). The table is not changed: the caller decides what to do with the
@@ -979,51 +988,9 @@ class VOLightCurve:
                 )
 
         zero_point = photdm.photcal.zero_point
-        if getattr(self, "measurements_from", None) == "measure_groups":
-            sigma, source = self._mag_error_from_measure_group(
-                mag_col_name, zero_point, values, check_snr_unit
-            )
-            return self._derived_mag_error_column(mag_col_name, zero_point, sigma, source)
-
-        group = self.columns_in_group(mag_col_name)
-        fluxes = [name for name in self.get_flux_colnames() if name in group]
-        flux_errors = [name for name in self.get_flux_error_colnames() if name in group]
-        snrs = [
-            name
-            for name in group
-            if is_snr_column(self.table, name)
-        ]
-
-        if snrs:
-            if len(snrs) > 1:
-                raise ValueError(
-                    f"The calibration group of {mag_col_name!r} has several "
-                    f"signal-to-noise columns ({snrs}), so the source is ambiguous."
-                )
-            snr = snrs[0]
-            check_snr_unit(snr)
-            sigma = zero_point.snr_to_mag_err(values(snr))
-            source = (
-                f"from {snr} (the signal-to-noise ratio of the same calibration group): "
-                f"2.5/ln(10) / {snr}"
-            )
-        elif flux_errors and fluxes:
-            if len(fluxes) > 1 or len(flux_errors) > 1:
-                raise ValueError(
-                    f"The calibration group of {mag_col_name!r} has several flux or flux "
-                    f"error columns ({fluxes + flux_errors}), so the source is ambiguous."
-                )
-            flux, flux_error = fluxes[0], flux_errors[0]
-            sigma = zero_point.flux_err_to_mag_err(values(flux), values(flux_error))
-            source = (
-                f"from {flux_error} and {flux} (the flux and flux error of the same "
-                f"calibration group): 2.5/ln(10) * {flux_error} / {flux}"
-            )
-        else:
-            raise ValueError(
-                f"The calibration group of {mag_col_name!r} has no signal-to-noise column "
-                "and no flux error with its flux, so no magnitude error can be derived."
-            )
+        sigma, source = self._mag_error_from_measure_group(
+            mag_col_name, zero_point, values, check_snr_unit
+        )
         return self._derived_mag_error_column(mag_col_name, zero_point, sigma, source)
 
     def _mag_error_from_measure_group(self, mag_col_name, zero_point, values, check_snr_unit):

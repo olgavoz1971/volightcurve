@@ -268,8 +268,9 @@ def test_table_params_are_written_as_given_and_duplicates_are_refused():
 
 
 def test_signal_to_noise_with_the_calibration_of_its_flux_goes_to_the_measure_group_only():
-    """Gaia DR4 lists ``g_flux_over_error`` in the group of ``g_flux``; written, the ratio is
-    a member of the measure group, not of PHOTCAL (proposal 3.3; step 2d)."""
+    """Gaia DR4 lists ``g_flux_over_error`` in the group of ``g_flux``. The writer writes the
+    calibration it is given; read again, the ratio is a member of the measure group only:
+    the reader keeps calibrations for values (proposal 3.3)."""
     from fixtures_votable import annotate_vo_roles
     from volightcurve import PhotCal, PhotDM, VOLightCurve
 

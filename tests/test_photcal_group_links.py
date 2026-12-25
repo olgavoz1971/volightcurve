@@ -132,14 +132,19 @@ def _filter_of(volc: VOLightCurve, column: str) -> str:
 
 @pytest.mark.note_annotation
 def test_gaia_photcal_groups_link_every_listed_column():
-    """Gaia DR4 shape: each band's PHOTCAL GROUP reaches all five of its columns."""
+    """Gaia DR4 shape: each band's PHOTCAL GROUP reaches all five of its columns. The flux
+    and the magnitude keep the calibration; read, the group is one measurement, which ties
+    the time, the error and the ratio to them (proposal 3.2 and 3.3)."""
     volc = _read(_gaia_transit_votable())
     for band, prefix, zp, _wl in _GAIA_BANDS:
-        for suffix in ("obs_time", "flux", "flux_error", "flux_over_error", "mag"):
-            column = f"{prefix}_{suffix}"
-            assert _filter_of(volc, column) == f"GAIA/GAIA4.{band}", column
+        for suffix in ("flux", "mag"):
+            assert _filter_of(volc, f"{prefix}_{suffix}") == f"GAIA/GAIA4.{band}"
         assert float(volc.calibration_of(f"{prefix}_mag").photcal.zp_flux.value) == float(zp)
-    assert len(volc.calibrations) == 15
+        [measurement] = [m for m in volc.measurements if f"{prefix}_mag" in m.members]
+        assert set(measurement.members) == {
+            f"{prefix}_{suffix}" for suffix in ("obs_time", "flux", "flux_error", "flux_over_error", "mag")
+        }
+    assert len(volc.calibrations) == 6
 
 
 @pytest.mark.note_annotation
@@ -168,7 +173,8 @@ def test_other_group_names_are_not_photcal():
 def test_column_side_ref_links_an_unlisted_column():
     """The Note's form: FIELD ref to the GROUP ID, no FIELDref."""
     volc = _read(_votable([("cal", "PHOTCAL", "F/A.x", [])], [("m", "m", "cal"), ("e", "e", "cal")]))
-    assert _filter_of(volc, "m") == _filter_of(volc, "e") == "F/A.x"
+    assert _filter_of(volc, "m") == "F/A.x"
+    assert volc.error_link("m").column == "e" and volc.calibration_of("e") is None
 
 
 @pytest.mark.note_annotation
@@ -176,7 +182,8 @@ def test_both_sides_naming_the_same_group_is_no_conflict():
     """This package's own form: FIELDref in the GROUP and FIELD ref to it."""
     raw = _votable([("cal", "photcal", "F/A.x", ["m", "e"])], [("m", "m", "cal"), ("e", "e", "cal")])
     volc = _read(raw)
-    assert _filter_of(volc, "m") == _filter_of(volc, "e") == "F/A.x"
+    assert _filter_of(volc, "m") == "F/A.x"
+    assert volc.error_link("m").column == "e" and volc.calibration_of("e") is None
     assert volc.calibration_problems() == {}
 
 

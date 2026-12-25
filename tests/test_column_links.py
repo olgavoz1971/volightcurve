@@ -1,4 +1,8 @@
-"""Which error and time belong to a value column (``docs/conventions.md``, section 3)."""
+"""Which error and time belong to a value column (``docs/conventions.md``, section 3).
+
+The pairing is made once, when the reader upgrades a light curve to measurements;
+afterwards the measurements give the links.
+"""
 
 from __future__ import annotations
 
@@ -21,17 +25,26 @@ _UCDS = {
 
 
 def _volc(columns: dict[str, str], groups: list[list[str]] = ()) -> VOLightCurve:
-    """Builds a light curve from column names with their kinds, and photcal groups."""
+    """A light curve with the photcal groups of the test, upgraded as the reader upgrades a
+    VOTable without measure groups (``upgrade_votable``)."""
+    from volightcurve.interpretation import upgrade_votable
+
     table = Table(
         [Column(np.ones(3), name=name, meta={"ucd": _UCDS[kind]}) for name, kind in columns.items()]
     )
     volc = VOLightCurve.from_table(table)
+    volc.table.meta["description"] = ""
     volc.calibrations = {}  # only the groups of the test
-    volc.measurements = []  # old-style pairing: by the groups, not by measurements
+    volc.measurements, volc.measurements_from, volc.pairing_problems = [], None, []
     for names in groups:
         photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
         volc.calibrations.update({name: [photdm] for name in names})
+    upgrade_votable(volc)
     return volc
+
+
+def _said(volc: VOLightCurve) -> str:
+    return volc.table.meta["description"]
 
 
 # Two fluxes with equal zero points in two groups. The names are no help on purpose.
@@ -42,42 +55,48 @@ def test_error_is_the_one_in_the_same_group():
     volc = _volc(_TWO, [["a", "d"], ["c", "b"]])
     assert (volc.error_link("a").column, volc.error_link("a").how) == ("d", "same_group")
     assert volc.error_link("c").column == "b"
-    assert volc.columns_in_group("a") == ["a", "d"]
+    # The error lost its calibration: the measurement ties it to its value.
+    assert volc.columns_in_group("a") == ["a"]
+    assert "calibration not kept for column d" in _said(volc)
 
 
-def test_flux_and_magnitude_in_one_group_keep_their_own_errors():
-    kinds = {"f": "flux", "m": "mag", "e1": "mag_error", "e2": "flux_error"}
-    volc = _volc(kinds, [list(kinds)])
+def test_flux_and_magnitude_in_one_group_are_one_measurement_with_their_own_errors():
+    kinds = {"t": "time", "f": "flux", "m": "mag", "e1": "mag_error", "e2": "flux_error"}
+    volc = _volc(kinds, [["f", "m", "e1", "e2"]])
+    assert len(volc.measurements) == 1
+    assert set(volc.measurements[0].members) == {"t", "f", "m", "e1", "e2"}
     assert volc.error_link("f").column == "e2"
     assert volc.error_link("m").column == "e1"
 
 
 @pytest.mark.parametrize("group", [["a", "b", "c", "d"], ["a", "b", "c"], ["a", "b", "d"]])
-def test_two_values_or_two_errors_in_one_group_are_ambiguous(group):
-    link = _volc(_TWO, [group]).error_link("a")
-    assert (link.column, link.how) == (None, "ambiguous")
-    assert "photcal group of 'a'" in link.reason
+def test_two_values_or_two_errors_in_one_group_give_no_error(group):
+    volc = _volc(_TWO, [group])
+    assert volc.error_link("a").column is None
+    assert "a without an error (The photcal group of 'a' has" in _said(volc)
 
 
 @pytest.mark.parametrize("groups", [[], [["f"]]])
 def test_the_only_value_and_the_only_unlinked_error_are_a_pair(groups):
-    link = _volc({"f": "flux", "x": "flux_error"}, groups).error_link("f")
-    assert (link.column, link.how) == ("x", "only_one")
+    volc = _volc({"t": "time", "f": "flux", "x": "flux_error"}, groups)
+    assert volc.error_link("f").column == "x"
+    assert "measurement of f built with f, x, t" in _said(volc)
 
 
 def test_an_error_in_another_group_is_not_paired():
-    link = _volc({"f": "flux", "x": "flux_error"}, [["f"], ["x"]]).error_link("f")
-    assert (link.column, link.how) == (None, "none")
-    assert "another photcal group" in link.reason
+    volc = _volc({"t": "time", "f": "flux", "x": "flux_error"}, [["f"], ["x"]])
+    assert volc.error_link("f").column is None
+    assert "measurement of f built with f, t" in _said(volc)
 
 
 def test_names_are_not_used():
-    volc = _volc({"flux": "flux", "flux_err": "flux_error", "flux2": "flux"})
-    assert volc.error_link("flux").how == "ambiguous"
+    volc = _volc({"t": "time", "flux": "flux", "flux_err": "flux_error", "flux2": "flux"})
+    assert volc.error_link("flux").column is None
+    assert "flux without an error" in _said(volc)
 
 
 def test_error_of_another_kind_is_not_taken():
-    link = _volc({"m": "mag", "x": "flux_error"}).error_link("m")
+    link = _volc({"t": "time", "m": "mag", "x": "flux_error"}).error_link("m")
     assert (link.column, link.how) == (None, "none")
 
 
@@ -85,9 +104,10 @@ def test_time_in_the_group_then_the_only_one_then_ambiguous():
     kinds = {"t1": "time", "t2": "time", "a": "flux", "b": "flux"}
     volc = _volc(kinds, [["t2", "a"], ["b"]])
     assert (volc.time_link("a").column, volc.time_link("a").how) == ("t2", "same_group")
-    assert (volc.time_link("b").column, volc.time_link("b").how) == (None, "ambiguous")
-    assert _volc(kinds, [["t1", "t2", "a"]]).time_link("a").how == "ambiguous"
-    assert _volc({"t": "time", "a": "flux"}).time_link("a").how == "only_one"
+    assert volc.time_link("b").column is None
+    assert "no measurement for column b" in _said(volc)
+    assert _volc(kinds, [["t1", "t2", "a"]]).time_link("a").column is None
+    assert _volc({"t": "time", "a": "flux"}).time_link("a").column == "t"
     assert _volc({"a": "flux"}).time_link("a").how == "none"
 
 
@@ -143,8 +163,9 @@ def test_pairs_are_suggested_from_names_for_an_ambiguous_group():
     before = dict(volc.calibrations)
     assert _pairs(volc) == {"sm_flux": "sm_flux_error", "af_flux": "af_flux_error"}
     found = suggested_error_pairs(volc)["af_flux"]
-    assert "2 flux columns" in found["problem"] and "'af_flux_error'" in found["reason"]
-    assert volc.calibrations == before and volc.error_link("af_flux").how == "ambiguous"
+    assert found["problem"] == volc.error_link("af_flux").reason and "'af_flux_error'" in found["reason"]
+    assert "no measurement for column af_flux (The photcal group of 'af_flux' has 2 time" in _said(volc)
+    assert volc.calibrations == before and volc.error_link("af_flux").column is None
 
 
 @pytest.mark.parametrize(
@@ -167,7 +188,7 @@ def test_nothing_is_suggested_when_unclear_or_when_the_file_answers():
     # One error for two columns whose names differ only in the separator.
     assert _pairs(_volc({"a_b": "flux", "a-b": "flux", "a_b_err": "flux_error"})) == {}
     assert _pairs(_volc({"x": "flux", "y": "flux", "z": "flux_error"})) == {}
-    declared = {"flux": "flux", "flux2": "flux", "flux_err": "flux_error", "flux2_err": "flux_error"}
+    declared = {"t": "time", "flux": "flux", "flux2": "flux", "flux_err": "flux_error", "flux2_err": "flux_error"}
     assert _pairs(_volc(declared, [["flux", "flux2_err"], ["flux2", "flux_err"]])) == {}
 
 
@@ -184,7 +205,7 @@ def _read_text(text: str, filename: str = "curve.dat") -> VOLightCurve:
 )
 def test_flux_error_of_phot_in_a_text_file_is_a_magnitude_error(text, filename):
     volc = _read_text(text, filename)
-    assert (volc.error_link("phot").column, volc.error_link("phot").how) == ("flux_error", "only_one")
+    assert volc.error_link("phot").column == "flux_error"
     assert volc.table["flux_error"].info.meta["ucd"] == "stat.error;phot.mag"
     assert str(volc.table["flux_error"].unit) == "mag"
     description = volc.table.meta["description"]
@@ -232,16 +253,16 @@ def test_bare_error_name_next_to_two_magnitudes_is_not_guessed():
 
 
 def test_groups_of_columns_with_upper_case_names_are_found():
-    volc = _volc({"T": "time", "G_FLUX": "flux", "G_ERR": "flux_error", "B_FLUX": "flux", "B_ERR": "flux_error"})
-    for group in (("T", "G_FLUX", "G_ERR"), ("B_FLUX", "B_ERR")):
-        photdm = PhotDM(photcal=PhotCal(zp_flux=1.0, zp_mag=0.0))
-        volc.calibrations.update({name: [photdm] for name in group})
+    volc = _volc(
+        {"T": "time", "G_FLUX": "flux", "G_ERR": "flux_error", "B_FLUX": "flux", "B_ERR": "flux_error"},
+        [["T", "G_FLUX", "G_ERR"], ["B_FLUX", "B_ERR"]],
+    )
     assert volc.error_link("G_FLUX").column == "G_ERR"
     assert volc.error_link("B_FLUX").column == "B_ERR"
-    assert volc.columns_in_group("G_FLUX") == ["T", "G_FLUX", "G_ERR"]
+    assert volc.columns_in_group("G_FLUX") == ["G_FLUX"]
 
 
 def test_names_that_differ_only_in_case_are_two_columns():
-    volc = _volc({"MAG": "mag", "mag": "mag", "err": "mag_error"}, [["mag", "err"]])
+    volc = _volc({"t": "time", "MAG": "mag", "mag": "mag", "err": "mag_error"}, [["mag", "err"]])
     assert volc.columns_in_group("MAG") == []
     assert volc.error_link("mag").column == "err"

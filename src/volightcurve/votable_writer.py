@@ -278,32 +278,29 @@ def _photcal_params_from_photdm(photdm) -> dict:
 
 
 def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_names: list[str], table) -> list:
-    """Builds the PHOTCAL groups of the proposed annotation: values only, several per column.
+    """Builds the PHOTCAL groups of the proposed annotation, several per column allowed.
+
+    Writes what the light curve holds: one group per calibration, listing every column
+    it calibrates. Columns without a calibration are written as they are, in no group.
 
     Args:
         calibrations (dict): Column name to a list of ``PhotDM``.
         measurements (list of Measurement): The measurements of the table.
         field_names (list[str]): Column names in table order.
-        table: The table being written (for the column UCDs).
+        table: The table being written.
 
     Returns:
-        list: ``(group_id, params, columns)`` triples, in the order of the first value
-            column of each group.
+        list: ``(group_id, params, columns)`` triples, in the order of the first column
+            of each group.
 
     Raises:
         TypeError: When a value of ``calibrations`` is not a list of ``PhotDM``.
         ValueError: When a measurement breaks its rules or names a column that is not in
-            the table; when a flux or magnitude column (by its UCD) is the value of no
-            measurement; when a column that is not a value has a calibration (a PHOTCAL
-            group calibrates values, proposal 3.3), unless it is an error, systematic
-            error or ratio whose calibrations are all those of its value (then they are
-            not written); when a value has no calibration
-            with a filter identifier or filter name (ticket, decision D); when a column
-            has several calibrations and their ``PhotCal.identifier`` values are missing
-            or not all different (ticket, decision C).
+            the table (proposal 3.2); when a measurement value has no calibration with a
+            filter identifier or filter name (ticket, decision D); when a column has
+            several calibrations and their ``PhotCal.identifier`` values are missing or
+            not all different (ticket, decision C).
     """
-    from volightcurve.measurement import FLUX, MAG, OF_VALUE_ROLES, TIME, FLAG, role_of_ucd
-
     for column, photdms in calibrations.items():
         if not isinstance(photdms, (list, tuple)) or not all(isinstance(p, PhotDM) for p in photdms):
             raise TypeError(
@@ -318,54 +315,14 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
     if problems:
         raise ValueError("Measurements cannot be written: " + " ".join(problems))
 
-    value_roles: dict[str, str] = {}
-    for measurement in measurements:
-        for name in measurement.values():
-            value_roles.setdefault(name, measurement.role(name))
-    values = [name for name in field_names if name in value_roles]
-
-    def column_role(name):
-        meta = getattr(table[name].info, "meta", None) or {}
-        return role_of_ucd(str(meta.get("ucd") or ""))
-
-    undeclared = [name for name in field_names if column_role(name) in (FLUX, MAG) and name not in value_roles]
-    if undeclared:
-        raise ValueError(
-            f"Columns {undeclared} are flux or magnitude columns but the value of no "
-            "measurement: declare their measurements (proposal 3.2; ticket, decision on "
-            "plugins). The writer builds none by itself."
-        )
-    def owner_in_a_measurement(name):
-        """The value an error, systematic error or ratio belongs to, by its measurement."""
-        for measurement in measurements:
-            if name in measurement.members and measurement.role(name) in OF_VALUE_ROLES:
-                owner = measurement.owner_of(name)
-                if owner is not None:
-                    return owner
-        return None
-
-    for name, photdms in calibrations.items():
-        if not photdms or name in value_roles:
-            continue
-        # An error with the calibrations of its value says nothing new (the Note lists it
-        # in the PHOTCAL group): it is not written, since an error is converted through
-        # its value (proposal 3.3). Any other calibration of a non-value is refused.
-        owner = owner_in_a_measurement(name)
-        own = calibrations.get(owner) or [] if owner is not None else []
-        if owner is not None and all(any(p is q for q in own) for p in photdms):
-            continue
-        raise ValueError(
-            f"Column {name!r} has a calibration but is the value of no measurement. A "
-            "PHOTCAL group calibrates values (proposal 3.3): give calibrations for values "
-            "only; an error is converted through its value, and may carry only the "
-            "calibrations of that value."
-        )
+    values = {name for measurement in measurements for name in measurement.values()}
 
     def has_passband(photdm):
         return bool(photdm.filter_id or photdm.filter_name)
 
     no_passband = [
-        name for name in values if not any(has_passband(p) for p in calibrations.get(name) or [])
+        name for name in field_names
+        if name in values and not any(has_passband(p) for p in calibrations.get(name) or [])
     ]
     if no_passband:
         raise ValueError(
@@ -373,16 +330,17 @@ def _proposed_photcal_group_specs(calibrations: dict, measurements: list, field_
             "name: photometry needs at least its passband (ticket, decision D)."
         )
 
+    calibrated = [name for name in field_names if calibrations.get(name)]
     groups: dict[int, tuple[object, list[str]]] = {}
-    for name in values:
-        for photdm in calibrations.get(name) or []:
+    for name in calibrated:
+        for photdm in calibrations[name]:
             groups.setdefault(id(photdm), (photdm, []))[1].append(name)
 
     def identifier_of(photdm):
         return getattr(photdm.photcal, "identifier", None) if photdm.photcal is not None else None
 
-    for name in values:
-        photdms = calibrations.get(name) or []
+    for name in calibrated:
+        photdms = calibrations[name]
         if len(photdms) > 1:
             identifiers = [identifier_of(p) for p in photdms]
             if None in identifiers or len(set(identifiers)) != len(identifiers):
@@ -657,11 +615,11 @@ def write_vo_lightcurve(
             ``TIMESYS`` ID, for a time value) and ``description``. Written as given and in
             this order, after the standard PARAMs of this function.
         calibrations (dict, optional): Column name to a list of ``PhotDM``. Columns that
-            share one ``PhotDM`` object share one PHOTCAL GROUP, which lists only value
-            columns. A column may have several calibrations (proposal 3.3); each then
-            needs its own ``PhotCal.identifier``, written as ``photCalIdentifier``. An
-            error or ratio may be given the calibrations of its value; they are not
-            written. Taken from ``table_data.calibrations`` when omitted.
+            share one ``PhotDM`` object share one PHOTCAL GROUP, which lists them all.
+            A column may have several calibrations (proposal 3.3); each then needs its
+            own ``PhotCal.identifier``, written as ``photCalIdentifier``. A column
+            without a calibration is written as it is, in no PHOTCAL group. Taken from
+            ``table_data.calibrations`` when omitted.
         measurements (list of Measurement, optional): The measurements, written as
             ``GROUP name="measure"`` (proposal 3.2). Taken from
             ``table_data.measurements`` when omitted.

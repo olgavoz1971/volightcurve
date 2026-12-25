@@ -501,21 +501,88 @@ def _interpret_votable(volc: "VOLightCurve") -> None:
                 "from comments or metadata keywords",
                 [f"time origin {volc.timesys.timeorigin}"],
             )
+    upgrade_votable(volc)
+
+
+def upgrade_votable(volc: "VOLightCurve", *, declared_only: bool = False) -> None:
+    """Upgrades a light curve read from a VOTable to the proposed annotation.
+
+    A file with ``measure`` groups keeps them. A file without (the Note's annotation,
+    decision A of the ticket) gets its measurements from the photcal groups and the
+    column UCDs; a group with one flux and one magnitude gives one measurement of both
+    (proposal 3.2). The crowded groups are recorded first (``pairing_problems``). Then
+    errors, signal-to-noise ratios, times and flags lose their calibrations
+    (``keep_calibrations_of_values_only``).
+
+    Args:
+        volc (VOLightCurve): The light curve as read.
+        declared_only (bool, optional): Pair only what the file declares, never the only
+            candidate of the table (strict reading). Defaults to False.
+    """
     if not volc.measurements:
-        # A file without measure groups (the Note's annotation): decision A of the ticket.
-        from volightcurve.column_links import measurements_from_links
+        from volightcurve.column_links import crowded_groups, measurements_from_links
 
         how = "from the photcal groups and the column UCDs"
-        volc.measurements, built = measurements_from_links(volc, how)
+        if declared_only:
+            how = "from the photcal groups and the column UCDs, declared links only"
+        volc.pairing_problems = list(crowded_groups(volc).items())
+        volc.measurements, built = measurements_from_links(
+            volc, how, join_flux_and_mag=True, declared_only=declared_only
+        )
         volc.measurements_from = "photcal_groups" if volc.measurements else None
         add_interpretation_note(volc.table, how, built)
+    keep_calibrations_of_values_only(volc)
+
+
+def keep_calibrations_of_values_only(volc: "VOLightCurve") -> None:
+    """Takes the calibrations off errors, signal-to-noise ratios, times and flags.
+
+    A file that follows the Note links an error to its value through the PHOTCAL group
+    (the error references the group with ``ref``, or is listed in it). The reader uses
+    that link once, to build the measurements; afterwards the measurement ties the error
+    to its value, and a calibration belongs to values (proposal 3.3). The role is the
+    column's FIELD UCD. A column of any other role, or without a UCD, keeps its
+    calibrations.
+
+    Args:
+        volc (VOLightCurve): The light curve, after its measurements were built.
+    """
+    from volightcurve.measurement import ERROR, FLAG, SNR, SYS_ERROR, TIME, role_of_ucd
+
+    # Proposal 3.3: "Writers SHOULD NOT list errors, signal-to-noise ratios, times or
+    # flags in a PHOTCAL group".
+    not_calibrated = (ERROR, SYS_ERROR, SNR, TIME, FLAG)
+    removed = []
+    for name in list(volc.calibrations):
+        if name not in volc.table.colnames:
+            continue
+        ucd = str((getattr(volc.table[name].info, "meta", None) or {}).get("ucd") or "")
+        role = role_of_ucd(ucd)
+        if role not in not_calibrated:
+            continue
+        del volc.calibrations[name]
+        removed.append(name)
+        if role in (TIME, FLAG):
+            # The Note accepts an error in the group, not a time or a flag: said as before.
+            volc.pairing_problems = list(getattr(volc, "pairing_problems", None) or []) + [(
+                name,
+                f"Column {name!r} has a calibration but is not a flux or magnitude column, "
+                f"nor the error or signal-to-noise ratio of one (UCD {ucd!r}); the "
+                "calibration was not kept.",
+            )]
+    if removed:
+        add_interpretation_note(
+            volc.table,
+            "from the proposed annotation: a PHOTCAL group calibrates values (proposal 3.3)",
+            [f"calibration not kept for column {name}" for name in removed],
+        )
 
 
 def interpret(volc: "VOLightCurve", *, source: str) -> None:
     """Single entry point of all guessing. The core calls only this function.
 
-    Does nothing for a strict instance. Otherwise runs the VOTable step or the
-    non-VOTable step.
+    For a strict instance only the upgrade of a VOTable, from declared links only
+    (``upgrade_votable``). Otherwise runs the VOTable step or the non-VOTable step.
 
     Args:
         volc (VOLightCurve): Instance with ``table`` assigned.
@@ -528,6 +595,8 @@ def interpret(volc: "VOLightCurve", *, source: str) -> None:
     if source not in ("votable", "table"):
         raise ValueError(f"Unknown interpretation source {source!r}; use 'votable' or 'table'.")
     if volc.strict:
+        if source == "votable":
+            upgrade_votable(volc, declared_only=True)
         return
     if source == "votable":
         _interpret_votable(volc)
@@ -705,9 +774,15 @@ def apply_non_votable_heuristics(volc: "VOLightCurve") -> None:
     from volightcurve.column_links import measurements_from_links
 
     how = "from column names and the table's layout"
+    from volightcurve.column_links import crowded_groups
+
+    crowded = list(crowded_groups(volc).items())
     volc.measurements, built = measurements_from_links(volc, how)
     volc.measurements_from = "column_names" if volc.measurements else None
+    # As before the pairing was kept: crowded groups only matter without measurements.
+    volc.pairing_problems = [] if volc.measurements else crowded
     add_interpretation_note(volc.table, how, built)
+    keep_calibrations_of_values_only(volc)
     label = assign_label_column_ucd(volc.table)
     if label:
         add_interpretation_note(

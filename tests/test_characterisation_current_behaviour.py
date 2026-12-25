@@ -556,8 +556,8 @@ def test_written_calibrations_one_group_per_distinct_calibration():
     text = buffer.getvalue().decode()
     groups = re.findall(r'<GROUP [^>]*name="PHOTCAL".*?</GROUP>', text, re.S)
     assert len(groups) == 2
-    assert groups[0].count("<FIELDref") == 1  # values only: the errors are in the measure groups
-    assert groups[1].count("<FIELDref") == 1
+    assert groups[0].count("<FIELDref") == 2  # written as given: the value and its error
+    assert groups[1].count("<FIELDref") == 2
     assert re.search(r'name="referenceMagnitude"[^>]*value="20', groups[0])
     assert re.search(r'name="referenceMagnitude"[^>]*value="0', groups[1])  # PhotDM default
     assert "magnitudeSystem" not in text
@@ -930,11 +930,14 @@ def test_described_interpretation_is_one_sentence_per_kind_in_the_description():
 
 @pytest.mark.note_annotation
 def test_described_nothing_interpreted_adds_no_sentence():
-    """Step 5b: a compliant VOTable read strictly gets no sentence; read tolerantly, only
-    the one saying that the reader built its measurement (it follows the Note, without
-    measure groups: ticket "Proposed annotation", decision A)."""
+    """Step 5b: a compliant VOTable gets only the sentence saying that the reader built its
+    measurement (it follows the Note, without measure groups: ticket "Proposed annotation",
+    decision A). Read strictly, from declared links only: the only error of the table is
+    not declared as the error of ``phot``."""
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=True)
-    assert "Interpreted" not in volc.table.meta["description"]
+    sentences = interpretation_sentences(volc.table.meta["description"])
+    assert len(sentences) == 1
+    assert "declared links only): measurement of phot built with phot, obs_time, phot without an error" in sentences[0]
     volc = read_lightcurve(_PARAMREF_FILE, filename=_PARAMREF_FILE.name, strict=False)
     sentences = interpretation_sentences(volc.table.meta["description"])
     assert len(sentences) == 1

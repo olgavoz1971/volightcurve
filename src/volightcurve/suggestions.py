@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from volightcurve.column_links import AMBIGUOUS, columns_in_group, error_link
+from volightcurve.column_links import error_link
 from volightcurve.columns import get_error_colnames, get_flux_colnames, get_mag_colnames
 
 # Why each suggestion exists, for display next to the value.
@@ -146,8 +146,8 @@ def _words(name: str) -> list[str]:
 def suggested_error_pairs(volc) -> dict[str, dict]:
     """Suggests from the column names which error belongs to which column. Changes nothing.
 
-    Looks only at flux and magnitude columns whose ``error_link`` is ambiguous: the file does
-    not say which error belongs to them. An error is suggested when its name is the name of
+    Looks only at flux and magnitude columns that have no error (``error_link``), and at the
+    errors that no measurement holds: the file does not say which error belongs to them. An error is suggested when its name is the name of
     the column plus an error word (``af_flux`` and ``af_flux_error``). When several errors fit
     a column, or an error fits several columns, nothing is suggested for them.
 
@@ -164,15 +164,13 @@ def suggested_error_pairs(volc) -> dict[str, dict]:
         ("phot.mag", get_mag_colnames(volc.table)),
     ):
         links = {name: error_link(volc, name) for name in values}
-        unclear = [name for name, link in links.items() if link.how == AMBIGUOUS]
+        # The values whose measurement gives no error, and the errors no measurement holds.
+        unclear = [name for name, link in links.items() if link.column is None]
         errors = get_error_colnames(volc.table, base_ucd=base_ucd)
+        in_measurements = {name for measurement in volc.measurements for name in measurement.members}
+        candidates = [name for name in errors if name not in in_measurements]
         fits: dict[str, list[str]] = {}
         for value in unclear:
-            group = columns_in_group(volc, value)
-            # The errors the column can have: those of its group, else those in no group.
-            candidates = [name for name in errors if name in group] or [
-                name for name in errors if not volc.calibrations.get(name)
-            ]
             stem = " ".join(_words(value))
             fits[value] = [name for name in candidates if stem in _names_without_error_word(name)]
         for value, names in fits.items():

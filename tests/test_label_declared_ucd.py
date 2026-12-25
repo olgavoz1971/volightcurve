@@ -63,9 +63,12 @@ def test_signal_to_noise_column_keeps_its_ucd_and_is_not_the_label():
 
 
 @pytest.mark.note_annotation
-def test_signal_to_noise_column_is_still_used_for_the_magnitude_error():
-    column = _read(_votable()).derive_mag_error("g_mag")
-    assert "from g_flux_over_error" in column.description
+def test_signal_to_noise_column_is_still_a_member_of_the_measurement():
+    """Read, the group is one measurement; the flux error comes before the ratio (proposal 3.5)."""
+    volc = _read(_votable())
+    [measurement] = [m for m in volc.measurements if "g_mag" in m.members]
+    assert measurement.members["g_flux_over_error"] == "stat.snr;phot.flux"
+    assert "from g_flux_error and g_flux" in volc.derive_mag_error("g_mag").description
 
 
 @pytest.mark.note_annotation

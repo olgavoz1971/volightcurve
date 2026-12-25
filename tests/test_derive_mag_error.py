@@ -1,4 +1,4 @@
-"""Magnitude errors derived from the magnitude's own calibration group.
+"""Magnitude errors derived from the magnitude's measurement.
 
 The file copies the layout of Gaia DR4 epoch photometry (for example
 lc_1935008974466198016.vot): each band's flux, flux error, signal-to-noise ratio
@@ -6,8 +6,9 @@ lc_1935008974466198016.vot): each band's flux, flux error, signal-to-noise ratio
 FIELDrefs of the band's PHOTCAL group, whose zeroPointFlux is in Jy while the flux is
 in e-/s and no zero-point magnitude is given. Pogson needs none of these values.
 
-The provider's signal-to-noise column comes first; flux error over flux is the
-fallback. The two are never compared.
+Read, each group with one flux and one magnitude becomes one measurement (proposal
+3.2). The flux's own error comes first; its signal-to-noise ratio only when the flux has
+no error (proposal 3.5, rule 4). The two are never compared.
 """
 
 from __future__ import annotations
@@ -40,6 +41,10 @@ FIELDS = [
     # X: a signal-to-noise column with a unit contradicts itself.
     ("x_snr", "stat.snr;phot.flux", "mag", ["20.0", "20.0", "20.0"]),
     ("x_mag", "phot.mag", "mag", ["16.0", "16.1", "16.2"]),
+    # S: a flux without an error, and its signal-to-noise ratio with a unit.
+    ("s_flux", "phot.flux;em.opt.V", "'electron'.s**-1", ["1000.0", "1000.0", "1000.0"]),
+    ("s_snr", "stat.snr;phot.flux;em.opt.V", "mag", ["20.0", "20.0", "20.0"]),
+    ("s_mag", "phot.mag;em.opt.V", "mag", ["16.0", "16.1", "16.2"]),
     # No calibration group.
     ("other_mag", "phot.mag", "mag", ["14.0", "14.1", "14.2"]),
 ]
@@ -48,6 +53,7 @@ GROUPS = {
     "Grp": ["rp_flux", "rp_flux_error", "rp_mag"],
     "Gbp": ["bp_quality", "bp_mag"],
     "X": ["x_snr", "x_mag"],
+    "S": ["s_flux", "s_snr", "s_mag"],
 }
 
 
@@ -91,15 +97,14 @@ def volc():
 
 
 @pytest.mark.note_annotation
-def test_the_signal_to_noise_column_comes_first_unchecked(volc):
-    """g_flux_over_error is used although it disagrees with g_flux / g_flux_error."""
+def test_the_flux_error_comes_first_and_the_ratio_is_not_compared(volc):
+    """g_flux_error / g_flux is used; g_flux_over_error, which disagrees with it, is not."""
     column = volc.derive_mag_error("g_mag")
     assert column.name == "g_mag_error"
     assert column.unit == u.mag
     assert column.meta["ucd"] == "stat.error;phot.mag;em.opt"
-    assert column[0] == pytest.approx(POGSON / 50.0)
-    assert np.isnan(column[1]) and np.isnan(column[2])  # ratio 0, missing ratio
-    assert "from g_flux_over_error" in column.description
+    np.testing.assert_allclose(column, POGSON * 10 / np.array([1000.0, 2000.0, 3000.0]))
+    assert "from g_flux_error and g_flux" in column.description
     assert "low signal-to-noise" in column.description
 
 
@@ -113,15 +118,18 @@ def test_flux_error_over_flux_without_a_signal_to_noise_column(volc):
 
 @pytest.mark.note_annotation
 def test_stat_snr_must_be_the_first_ucd_word(volc):
-    """meta.code;stat.snr is no signal-to-noise column; BP has no other source."""
-    with pytest.raises(ValueError, match="no signal-to-noise column"):
+    """meta.code;stat.snr is no signal-to-noise column, and BP has no flux."""
+    with pytest.raises(ValueError, match="no flux value"):
         volc.derive_mag_error("bp_mag")
 
 
 @pytest.mark.note_annotation
-def test_a_signal_to_noise_column_with_a_unit_is_refused(volc):
-    with pytest.raises(ValueError, match="has the unit mag"):
+def test_a_signal_to_noise_column_without_a_flux_is_no_source(volc):
+    """x_snr is the ratio of a flux (stat.snr;phot.flux); the group has none."""
+    with pytest.raises(ValueError, match="no flux value"):
         volc.derive_mag_error("x_mag")
+    with pytest.raises(ValueError, match="has the unit mag"):  # the ratio of s_flux
+        volc.derive_mag_error("s_mag")
 
 
 @pytest.mark.note_annotation
