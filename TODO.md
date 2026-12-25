@@ -2,6 +2,56 @@
 
 Open tickets for volightcurve. Newest first.
 
+## Versions: install the old or the new annotation cleanly (opened 2026-12-25)
+
+**Goal.** Before `proposed-annotation` is merged into main, a user (and the
+host) can install either the old set (Note-style annotation) or the new set
+(proposed annotation) of volightcurve, lc_discovery and skvo_veb_2 with one
+command, and a wrong mix fails at install time, not at import time.
+
+**Problem.** Facts on 2026-12-25:
+
+- The version numbers no longer name the code. volightcurve main is 37 commits
+  past tag `v0.1.0` (`85d048f`, 2026-10-10) and still says `version = "0.1.0"`;
+  `proposed-annotation` says `0.1.0` too. lc_discovery says `0.0.3` on both
+  branches (tag `v0.0.3`, `a7d0f1d`, 2026-10-22).
+- lc_discovery `pyproject.toml` asks for
+  `volightcurve @ git+https://github.com/olgavoz1971/volightcurve.git` without a
+  ref, so it always gets volightcurve main. Installed from `proposed-annotation`
+  it gets the wrong volightcurve and fails with
+  `cannot import name 'Measurement' from 'volightcurve'` (seen 2026-12-22).
+- The host `requirements.txt` names neither volightcurve nor lc_discovery;
+  `requirements-local.txt` installs editable working folders. Which code the app
+  runs depends on folders, not on versions. mikulasek_eb's extra `tess` asks for
+  `volightcurve` with no version.
+- The tags `before-proposed-annotation` (volightcurve `8f799cb`, lc_discovery
+  `c010af7`, skvo_veb_2 `9836229`) mark the old state but exist only locally;
+  GitHub has only `v0.0.1`, `v0.1.0` (volightcurve), `v0.0.1`-`v0.0.3`
+  (lc_discovery), `v0.1.0` (skvo_veb_2).
+
+**Proposed.**
+
+1. Old set: tag the last Note-style state of main and push the tags, e.g.
+   volightcurve `v0.1.1`, lc_discovery `v0.0.4`, skvo_veb_2 `v0.1.1` (the
+   commits of `before-proposed-annotation`); set the version in `pyproject.toml`
+   to match.
+2. New set: raise the versions on `proposed-annotation`, e.g. volightcurve
+   `0.2.0`, lc_discovery `0.1.0`, skvo_veb_2 `0.2.0`; tag them when ready.
+3. Dependencies with versions: lc_discovery asks for
+   `volightcurve @ git+…@v0.2.0` (new) or `@v0.1.1` (old), and checks
+   `volightcurve>=0.2` at import with a clear message; mikulasek_eb `tess` the
+   same.
+4. Host: two requirement files, e.g. `requirements-old.txt` and
+   `requirements-new.txt`, each pinning the three packages by tag
+   (`pip install -r requirements-new.txt`). `requirements-local.txt` stays for
+   editable development folders only.
+5. After that the merge into main changes no user's installation; the
+   `-proposed` worktrees and the second venv can go.
+
+**To decide.** The version numbers; whether the old set gets bug fixes (a
+branch `annotation-note`) or is frozen; whether lc_discovery's import check is
+wanted or the pin alone is enough.
+
 ## Derive a magnitude error from the measure group (opened 2026-12-22)
 
 **Done 2026-12-25** (`a75f084`). Implemented as proposed below, with one change
