@@ -171,3 +171,56 @@ def test_asinh_refuses():
         zero_point.flux_err_to_mag_err(np.array([1.0]), np.array([0.1]))
     with pytest.raises(NotImplementedError, match="signal-to-noise ratio alone"):
         zero_point.snr_to_mag_err(np.array([10.0]))
+
+
+# Proposed annotation: the magnitude error from the magnitude's measure group.
+
+_DR2_LAYOUT = """<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+<RESOURCE type="results">
+<TIMESYS ID="ts" timeorigin="0" timescale="TCB" refposition="BARYCENTER"/>
+<GROUP ID="phot_def" name="photcal" ucd="phot" utype="PhotDM:PhotCal">
+  <PARAM name="filterIdentifier" datatype="char" arraysize="*" value="GAIA/GAIA2.G"/>
+  <PARAM name="zeroPointFlux" ucd="phot.flux.density" datatype="double" unit="Jy" value="2836.53"/>
+  <PARAM name="magnitudeSystem" datatype="char" arraysize="*" value="Vega"/>
+  <FIELDref ref="phot"/>
+</GROUP>
+<GROUP ID="phot_def-02" name="photcal" ucd="phot" utype="PhotDM:PhotCal">
+  <PARAM name="filterIdentifier" datatype="char" arraysize="*" value="GAIA/GAIA2.G"/>
+  <PARAM name="zeroPointFlux" ucd="phot.flux" datatype="double" unit="s**-1" value="1"/>
+  <PARAM name="referenceMagnitude" ucd="phot.mag" datatype="double" unit="mag" value="25.6884"/>
+  <PARAM name="magnitudeSystem" datatype="char" arraysize="*" value="Vega"/>
+  <FIELDref ref="flux"/>
+</GROUP>
+<TABLE name="Gaia DR2 1866721434011386240 G">
+<FIELD ID="obs_time" name="obs_time" datatype="double" unit="d" ucd="time.epoch" ref="ts"/>
+<FIELD ID="phot" name="phot" datatype="double" unit="mag" ucd="phot.mag;em.opt" ref="phot_def"/>
+<FIELD ID="flux" name="flux" datatype="float" unit="s**-1" ucd="phot.flux;em.opt" ref="phot_def-02"/>
+<FIELD ID="flux_error" name="flux_error" datatype="float" unit="s**-1" ucd="stat.error;phot.flux;em.opt"/>
+<GROUP ID="measure" name="measure">
+  <FIELDref ref="obs_time" ucd="time.epoch"/>
+  <FIELDref ref="phot" ucd="phot.mag"/>
+  <FIELDref ref="flux" ucd="phot.flux"/>
+  <FIELDref ref="flux_error" ucd="stat.error;phot.flux"/>
+</GROUP>
+<DATA><TABLEDATA>
+<TR><TD>2456964.614751482</TD><TD>13.143328575365448</TD><TD>104238.6</TD><TD>784.7563</TD></TR>
+<TR><TD>2456964.688753904</TD><TD>13.145307101711005</TD><TD>104048.82</TD><TD>203.05876</TD></TR>
+</TABLEDATA></DATA>
+</TABLE></RESOURCE></VOTABLE>"""
+
+
+def test_magnitude_error_from_the_flux_of_its_measure_group():
+    """Gaia DR2 (GAVO) layout: phot and flux in two PHOTCAL groups, one measure group.
+
+    Proposal 3.5, "Derive a missing magnitude error": the flux of the same measure group
+    is the same measurement, so its error is carried over: 2.5/ln(10) * flux_error / flux.
+    """
+    volc = read_lightcurve(io.BytesIO(_DR2_LAYOUT.encode()), format="votable")
+    assert volc.columns_in_group("phot") == ["phot"]  # the calibration group alone has no flux
+    column = volc.derive_mag_error("phot")
+    flux = np.array([104238.6, 104048.82], dtype=np.float32).astype(float)
+    error = np.array([784.7563, 203.05876], dtype=np.float32).astype(float)
+    assert np.asarray(column) == pytest.approx(POGSON * error / flux)
+    assert column.name == "phot_error" and column.unit == u.mag
+    assert "from flux_error and flux (the flux error and the flux of the same measure group)" in column.description

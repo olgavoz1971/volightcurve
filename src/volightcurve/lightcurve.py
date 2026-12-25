@@ -923,6 +923,14 @@ class VOLightCurve:
         2. otherwise a flux column and its flux error column, through the zero
            point's ``flux_err_to_mag_err``.
 
+        When the file has ``measure`` groups (proposal 3.2), the sources come from
+        the measure group whose value is the magnitude instead: a flux value of that
+        group is the same measurement given as a flux (proposal 3.2), and its error
+        is carried over (proposal 3.5, "Derive a missing magnitude error"). There the
+        flux's own error comes first and its signal-to-noise ratio is used only when
+        the flux has no error ("or 1.0857 / SNR when only the ratio is given"). The
+        magnitude's calibration group gives the zero point's scale, as before.
+
         The zero point's scale decides the formula (Pogson today; an asinh scale
         refuses). The table is not changed: the caller decides what to do with the
         returned column. Its description says how it was derived and where the
@@ -954,28 +962,12 @@ class VOLightCurve:
                 f"{mag_col_name!r} has no calibration group, so no column is known to "
                 "belong to it."
             )
-        group = self.columns_in_group(mag_col_name)
-        fluxes = [name for name in self.get_flux_colnames() if name in group]
-        flux_errors = [name for name in self.get_flux_error_colnames() if name in group]
-        snrs = [
-            name
-            for name in group
-            if is_snr_column(self.table, name)
-        ]
-
         def values(name):
             column = self.table[name]
             data = np.ma.filled(np.ma.asarray(column, dtype=float), np.nan)
             return data * column.unit if column.unit is not None else data
 
-        zero_point = photdm.photcal.zero_point
-        if snrs:
-            if len(snrs) > 1:
-                raise ValueError(
-                    f"The calibration group of {mag_col_name!r} has several "
-                    f"signal-to-noise columns ({snrs}), so the source is ambiguous."
-                )
-            snr = snrs[0]
+        def check_snr_unit(snr):
             unit = self.table[snr].unit
             if unit is not None and not (
                 unit.is_equivalent(u.dimensionless_unscaled)
@@ -985,6 +977,31 @@ class VOLightCurve:
                     f"{snr!r} is marked as a signal-to-noise ratio (UCD stat.snr) but has "
                     f"the unit {unit}; a signal-to-noise ratio has none."
                 )
+
+        zero_point = photdm.photcal.zero_point
+        if getattr(self, "measurements_from", None) == "measure_groups":
+            sigma, source = self._mag_error_from_measure_group(
+                mag_col_name, zero_point, values, check_snr_unit
+            )
+            return self._derived_mag_error_column(mag_col_name, zero_point, sigma, source)
+
+        group = self.columns_in_group(mag_col_name)
+        fluxes = [name for name in self.get_flux_colnames() if name in group]
+        flux_errors = [name for name in self.get_flux_error_colnames() if name in group]
+        snrs = [
+            name
+            for name in group
+            if is_snr_column(self.table, name)
+        ]
+
+        if snrs:
+            if len(snrs) > 1:
+                raise ValueError(
+                    f"The calibration group of {mag_col_name!r} has several "
+                    f"signal-to-noise columns ({snrs}), so the source is ambiguous."
+                )
+            snr = snrs[0]
+            check_snr_unit(snr)
             sigma = zero_point.snr_to_mag_err(values(snr))
             source = (
                 f"from {snr} (the signal-to-noise ratio of the same calibration group): "
@@ -1007,6 +1024,73 @@ class VOLightCurve:
                 f"The calibration group of {mag_col_name!r} has no signal-to-noise column "
                 "and no flux error with its flux, so no magnitude error can be derived."
             )
+        return self._derived_mag_error_column(mag_col_name, zero_point, sigma, source)
+
+    def _mag_error_from_measure_group(self, mag_col_name, zero_point, values, check_snr_unit):
+        """Finds the source of a magnitude error in the magnitude's measure group.
+
+        Proposal 3.5, "Derive a missing magnitude error": the flux value of the same
+        group is the same measurement, so its error is carried over; its
+        signal-to-noise ratio only when the flux has no error. An error or ratio
+        belongs to a member by its UCD (proposal 3.2, ``Measurement.owner_of``).
+
+        Returns:
+            tuple: ``(sigma, source)``, the error as a Quantity in mag and the
+                sentence naming its source.
+
+        Raises:
+            ValueError: When the magnitude is the value of no or several measure
+                groups, the group has no flux value, or the flux has neither one
+                error nor one signal-to-noise ratio.
+        """
+        from volightcurve.measurement import ERROR, FLUX, SNR
+
+        found = [m for m in self.measurements if mag_col_name in m.columns("mag")]
+        if len(found) != 1:
+            raise ValueError(
+                f"{mag_col_name!r} is the magnitude of {len(found)} measure groups; "
+                "a magnitude error is derived only within its one measure group."
+            )
+        measurement = found[0]
+        fluxes = measurement.columns(FLUX)
+        if len(fluxes) != 1:
+            raise ValueError(
+                f"The measure group of {mag_col_name!r} has no flux value, so no "
+                "magnitude error can be derived."
+            )
+        flux = fluxes[0]
+        errors = [n for n in measurement.columns(ERROR) if measurement.owner_of(n) == flux]
+        snrs = [n for n in measurement.columns(SNR) if measurement.owner_of(n) == flux]
+        if len(errors) > 1 or len(snrs) > 1:
+            raise ValueError(
+                f"The flux {flux!r} in the measure group of {mag_col_name!r} has several "
+                f"errors or signal-to-noise ratios ({errors + snrs}), so the source is ambiguous."
+            )
+        if errors:
+            error = errors[0]
+            sigma = zero_point.flux_err_to_mag_err(values(flux), values(error))
+            return sigma, (
+                f"from {error} and {flux} (the flux error and the flux of the same "
+                f"measure group): 2.5/ln(10) * {error} / {flux}"
+            )
+        if snrs:
+            snr = snrs[0]
+            check_snr_unit(snr)
+            sigma = zero_point.snr_to_mag_err(values(snr))
+            return sigma, (
+                f"from {snr} (the signal-to-noise ratio of {flux}, in the same measure "
+                f"group): 2.5/ln(10) / {snr}"
+            )
+        raise ValueError(
+            f"The flux {flux!r} in the measure group of {mag_col_name!r} has no error and "
+            "no signal-to-noise ratio, so no magnitude error can be derived."
+        )
+
+    def _derived_mag_error_column(self, mag_col_name, zero_point, sigma, source):
+        """Builds the derived magnitude error column (see ``derive_mag_error``)."""
+        from astropy.table import Column
+
+        from volightcurve.columns import _column_ucd
 
         mag_ucd = _column_ucd(self.table, mag_col_name) or "phot.mag"
         description = (
