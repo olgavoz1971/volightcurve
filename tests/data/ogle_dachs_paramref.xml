@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:mivot="http://www.ivoa.net/xml/mivot" version="1.5" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://vo.ari.uni-heidelberg.de/docs/schemata/VOTable.xsd">
+  <DESCRIPTION>
+The **Optical Gravitational Lensing Experiment (OGLE)** is a long-term photometric 
+survey operated by the University of Warsaw at Las Campanas Observatory.
+Most of the observations are carried out in the Cousins *I* filter, with
+auxiliary measurements in the *V* filter.
+
+High-cadence, long-term observations of crowded fields have led to the
+systematic discovery and classification of variable stars.
+The OGLE Collection of Variable Stars (OCVS) contains over one million objects.
+OCVS light curves span three survey phases: OGLE-II (1996-2000), OGLE-III
+(2001-2009), and OGLE-IV (2010-present).
+
+The VO-compliant re-publication of the OCVS light curve collection allows
+bulk download for objects with a specific variability class and parameters,
+which can be very handy for ML-based light curve analysis and related applications.
+
+The original data of the republished collection can be found at: 
+https://www.astrouw.edu.pl/ogle/ogle4/OCVS/
+
+While republishing, we almost preserve the original data structure. That is, there are tables
+with variable star parameters split by variability type (Cepheids, Eclipsing and Ellipsoidal
+Binaries, RR Lyrae stars, etc.) and by sky field: Galactic Bulge (BLG), Magellanic Clouds
+(LMC, SMC), Galactic Disc (GD). A few tables are related only to a variability class 
+(e.g., Cataclysmic Variables - CV, BLAPs, Anomalous Cepheids in the Milky Way - ACEP/GAL)
+or a specific field (M54 variables, which comprise diverse classes).
+
+All observed objects with their main parameters are aggregated in the object_all table,
+which facilitates generic queries across all classes. This table is served by Cone Search.
+
+The ts_ssa table is the main table for light-curve queries. It is served by TAP and SSA services.
+The time series themselves, as well as previews of folded and unfolded light curves, can be accessed
+via DataLink from the ts_ssa and ObsCore tables. Direct links to previews of folded curves are placed
+in the *preview* column of both the *ts_ssa* and *ObsCore* tables.</DESCRIPTION>
+  <INFO name="legal" value=" If you use or refer to the data obtained from this catalog in your scientific work, please cite the appropriate papers:    | :bibcode:`2014AcA....64..177S`  (RR Lyr stars in the Galactic bulge)           | :bibcode:`2015AcA....65..297S`  (Classical Cepheids in the LMC and SMC)    | :bibcode:`2015AcA....65..233S`  (Anomalous Cepheids in the LMC and SMC)   | :bibcode:`2016AcA....66..131S`  (RR Lyr stars in the LMC and SMC)   | :bibcode:`2016AcA....66..405S`  (Eclipsing stars in the Galactic bulge)   | :bibcode:`2016AcA....66..421P`  (Eclipsing stars in the LMC and SMC)   | :bibcode:`2017AcA....67..103S`   (Classical and anomalous Cepheids in the LMC and SMC)   | :bibcode:`2017AcA....67..297S`  (Classical, type II, and anomalous Cepheids toward the Galactic Center)   | :bibcode:`2018AcA....68...89S`  (Type II Cepheids in the LMC and SMC)   | :bibcode:`2018AcA....68..315U`  (Clasical and type II cepheids in Galactic disk and bulge)   | :bibcode:`2019AcA....69..321S`  (RR Lyr stars in the Galactic Disk and Bulge)   | :bibcode:`2020AcA....70..241P`  (delta Scuti stars towards Galactic bulge)   | :bibcode:`2021AcA....71..189S`  (delta Scuti stars in the Milky Way)   | :bibcode:`2022ApJS..259...16W`  (One Thousand Heartbeat Stars)    | :bibcode:`2022ApJS..928..135W`  (Photometric Analysis of the OGLE Heartbeat Stars)    | :bibcode:`2022ApJS..260...46I`  (Miras in the Milky Way)   | :bibcode:`2022AcA....72..245S`  (delta Sct Stars in the Small Magellanic Clouds)           | :bibcode:`2023AcA....73..105S`  (delta Scuti Stars in the Large Magellanic Cloud)   | :bibcode:`2023AcA....73..127M`  (Transiting Planets in Galactic Bulge)"/>
+  <RESOURCE>
+    <INFO name="server_software" value="DaCHS/2.13 twistedWeb/22.1.0">Software that produced this VOTable</INFO>
+    <INFO name="server" value="https://skvo.science.upjs.sk">Base URI of the server</INFO>
+    <INFO name="publication_id" ucd="meta.bib.bibcode" value="2014AcA....64..177S">A bibliographic source citable for (parts of) this data</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://astro.upjs/ogle/q/ssa">Originating VO resource</INFO>
+    <INFO name="publisher" value="UPJŠ DC Team">Data centre that has delivered the data</INFO>
+    <INFO name="rights" value=" If you use or refer to the data obtained from this catalog in your scientific work, please cite the appropriate papers:    | :bibcode:`2014AcA....64..177S`  (RR Lyr stars in the Galactic bulge)           | :bibcode:`2015AcA....65..297S`  (Classical Cepheids in the LMC and SMC)    | :bibcode:`2015AcA....65..233S`  (Anomalous Cepheids in the LMC and SMC)   | :bibcode:`2016AcA....66..131S`  (RR Lyr stars in the LMC and SMC)   | :bibcode:`2016AcA....66..405S`  (Eclipsing stars in the Galactic bulge)   | :bibcode:`2016AcA....66..421P`  (Eclipsing stars in the LMC and SMC)   | :bibcode:`2017AcA....67..103S`   (Classical and anomalous Cepheids in the LMC and SMC)   | :bibcode:`2017AcA....67..297S`  (Classical, type II, and anomalous Cepheids toward the Galactic Center)   | :bibcode:`2018AcA....68...89S`  (Type II Cepheids in the LMC and SMC)   | :bibcode:`2018AcA....68..315U`  (Clasical and type II cepheids in Galactic disk and bulge)   | :bibcode:`2019AcA....69..321S`  (RR Lyr stars in the Galactic Disk and Bulge)   | :bibcode:`2020AcA....70..241P`  (delta Scuti stars towards Galactic bulge)   | :bibcode:`2021AcA....71..189S`  (delta Scuti stars in the Milky Way)   | :bibcode:`2022ApJS..259...16W`  (One Thousand Heartbeat Stars)    | :bibcode:`2022ApJS..928..135W`  (Photometric Analysis of the OGLE Heartbeat Stars)    | :bibcode:`2022ApJS..260...46I`  (Miras in the Milky Way)   | :bibcode:`2022AcA....72..245S`  (delta Sct Stars in the Small Magellanic Clouds)           | :bibcode:`2023AcA....73..105S`  (delta Scuti Stars in the Large Magellanic Cloud)   | :bibcode:`2023AcA....73..127M`  (Transiting Planets in Galactic Bulge)">Legal conditions applicable to (parts of) the data contained</INFO>
+    <INFO name="request_date" ucd="time.creation" value="2026-10-22T20:38:01Z"/>
+    <INFO name="contact" ucd="meta.email" value="contact@example.org">Contact option</INFO>
+    <INFO name="reference_url" ucd="meta.ref.url" value="https://skvo.science.upjs.sk/tableinfo/ogle.lc_instance">More information on the data Source</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Soszyński, I.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Udalski, A.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Szymański, M.K.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Pietrukowicz, P.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Skowron, D.M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Skowron, J.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Poleski, R.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Mróz, P.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Kozłowski, S.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Ulaczyk, K.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Iwanek, P.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Gromadzki, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Rybicki, K.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Wrona, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Ratajczak, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Mróz, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Borowicz, J.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Głowacki, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="Urbanowicz, M.">Name of a person or entity that produced a contributing resource</INFO>
+    <COOSYS ID="system" system="ICRS"/>
+    <TIMESYS ID="ts" refposition="HELIOCENTER" timeorigin="2400000.5" timescale="UTC"/>
+    <GROUP ID="phot_def" name="photcal">
+      <PARAM arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="Vega"/>
+      <FIELDref ref="phot" utype="adhoc:location"/>
+      <PARAMref ref="fps_filter_id" utype="photDM:PhotometryFilter.identifier"/>
+      <PARAMref ref="zeropoint" utype="photDM:PhotCal.zeroPoint.flux.value"/>
+      <PARAMref ref="ssa_specmid" utype="photDM:PhotometryFilter.spectralLocation.value"/>
+    </GROUP>
+    <TABLE name="OGLE-SMC-DSCT-2541">
+      <DESCRIPTION>The OGLE lightcurve for OGLE-SMC-DSCT-2541 in I passband</DESCRIPTION>
+      <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d">
+        <DESCRIPTION>Time</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="phot" datatype="double" name="phot" ref="phot_def" ucd="phot.mag;em.opt" unit="mag">
+        <DESCRIPTION>OGLE magnitude</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="mag_err" datatype="double" name="mag_err" ucd="stat.error;phot.mag" unit="mag">
+        <DESCRIPTION>stellar magnitude error</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="ogle_phase" datatype="int" name="ogle_phase" ucd="meta.id;meta.dataset">
+        <DESCRIPTION>OGLE project phase code (0–4): 2 = OGLE II, 3 = OGLE III, 4 = OGLE IV; 0 = not specified</DESCRIPTION>
+      </FIELD>
+      <PARAM datatype="double" name="ra" ucd="pos.eq.ra" unit="deg" value="21.66658333333335">
+        <DESCRIPTION>RA of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="dec" ucd="pos.eq.dec" unit="deg" value="-71.39266666666676">
+        <DESCRIPTION>Dec of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="filter" ucd="meta.id;instr.filter" value="I">
+        <DESCRIPTION>Filter used.</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="refposition" arraysize="*" datatype="char" name="refposition" ucd="meta.ref;pos.frame" value="HELIOCENTER">
+        <DESCRIPTION>Reference position for the time coordinate.</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="timescale" arraysize="*" datatype="char" name="timescale" ucd="time.scale" value="UTC">
+        <DESCRIPTION>Time scale of the time coordinate.</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="period" ucd="src.var;time.period" unit="d" value="0.0773968">
+        <DESCRIPTION>Period of the variable star (primary/longest)</DESCRIPTION>
+        <VALUES>
+          <MIN value="0.0037218891"/>
+          <MAX value="4200.0"/>
+        </VALUES>
+      </PARAM>
+      <PARAM datatype="double" name="epoch" ucd="src.var;time.epoch" unit="d" value="56999.56858">
+        <DESCRIPTION>Time of maximum brightness; mjd (HJD)</DESCRIPTION>
+        <VALUES>
+          <MIN value="55260.53903"/>
+          <MAX value="63895.10820000013"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ogle_vartype" ucd="meta.code.class" value="dSct">
+        <DESCRIPTION>OGLE type of variable star</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="subtype" ucd="meta.code.class" value="singlemode">
+        <DESCRIPTION>Subtype of Variable Star</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_targclass" ucd="src.class" utype="ssa:Target.Class" value="dS*">
+        <DESCRIPTION>Object class (star, QSO,...; use Simbad object classification http://simbad.u-strasbg.fr/simbad/sim-display?data=otypes if at all possible)</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_collection" utype="ssa:DataID.Collection" value="OGLE-SMC-DSCT">
+        <DESCRIPTION>A short handle naming the collection this spectrum belongs to.</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_fluxucd" ucd="meta.ucd" utype="ssa:Char.FluxAxis.Ucd" value="phot.mag;em.opt.I">
+        <DESCRIPTION>UCD of the flux column</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="bibcode" ucd="meta.bib.bibcode" utype="ssa:Curation.Reference" value="2022AcA....72..245S">
+        <DESCRIPTION>URL or bibcode of a publication describing this data.</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_bandpass" ucd="instr.bandpass" utype="ssa:DataID.Bandpass" value="I">
+        <DESCRIPTION>Bandpass (i.e., rough spectral location) of this dataset; this should be the most appropriate term from the vocabulary http://www.ivoa.net/rdf/messenger.</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="ssa_specmid" datatype="float" name="ssa_specmid" ucd="em.wl.effective" unit="m" utype="ssa:Char.SpectralAxis.Coverage.Location.Value" value="8.020142e-07">
+        <DESCRIPTION>Midpoint of region covered in this dataset</DESCRIPTION>
+        <VALUES>
+          <MIN value="5.4776973e-07"/>
+          <MAX value="8.020142e-07"/>
+        </VALUES>
+      </PARAM>
+      <PARAM ID="fps_filter_id" arraysize="*" datatype="char" name="fps_filter_id" ucd="meta.ref.ivoid" utype="photdm:PhotometryFilter.identifier" value="Generic/Bessell.I">
+        <DESCRIPTION>Filter Unique identifier within SVO Filter Profiles Service</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="zeropoint" datatype="double" name="zeropoint" ucd="phot.flux.density" unit="Jy" utype="photdm:PhotCal.zeroPoint.flux.value" value="2415.6497711876">
+        <DESCRIPTION>Photometric zero point in flux units.</DESCRIPTION>
+        <VALUES>
+          <MIN value="1582.537065543"/>
+          <MAX value="4023.5732569791"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_type" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductType" value="timeseries"/>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_subtype" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductSubtype" value="lightcurve"/>
+      <DATA>
+        <BINARY>
+          <STREAM encoding="base64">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</STREAM>
+        </BINARY>
+      </DATA>
+    </TABLE>
+    <RESOURCE type="meta">
+      <mivot:VODML>
+        <mivot:MODEL name="votable" url="urn:dachsjunk:not-model:votable"/>
+        <mivot:MODEL name="ndcube" url="urn:dachsjunk:not-model:ndcube"/>
+        <mivot:MODEL name="phot"/>
+        <mivot:TEMPLATES>
+          <mivot:INSTANCE ID="ndiewiwhsala" dmtype="votable:Coords">
+            <mivot:ATTRIBUTE dmrole="time">
+              <mivot:INSTANCE ID="ndiewepllopa" dmtype="votable:TimeCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndieweplluoa" dmtype="votable:TimeFrame">
+                    <mivot:ATTRIBUTE dmrole="timescale" ref="timescale"/>
+                    <mivot:ATTRIBUTE dmrole="refPosition" ref="refposition"/>
+                    <mivot:ATTRIBUTE dmrole="time0" dmtype="ivoa:string" value="2400000.5"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+                <mivot:ATTRIBUTE dmrole="location" ref="obs_time"/>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="space">
+              <mivot:INSTANCE ID="ndiewepllmea" dmtype="votable:SphericalCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndiewepllmna" dmtype="votable:SpaceFrame">
+                    <mivot:ATTRIBUTE dmrole="orientation" dmtype="ivoa:string" value="ICRS"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndiewiwhspsa" dmtype="ndcube:Cube">
+            <mivot:ATTRIBUTE dmrole="independent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="obs_time"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="dependent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="phot"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndiewepbdana" dmtype="phot:PhotCal">
+            <mivot:ATTRIBUTE dmrole="filterIdentifier" ref="fps_filter_id"/>
+            <mivot:ATTRIBUTE dmrole="zeroPointFlux" ref="zeropoint"/>
+            <mivot:ATTRIBUTE dmrole="magnitudeSystem" dmtype="ivoa:string" value="Vega"/>
+            <mivot:ATTRIBUTE dmrole="effectiveWavelength" ref="ssa_specmid"/>
+            <mivot:ATTRIBUTE dmrole="value" ref="phot"/>
+          </mivot:INSTANCE>
+        </mivot:TEMPLATES>
+      </mivot:VODML>
+    </RESOURCE>
+  </RESOURCE>
+</VOTABLE>
