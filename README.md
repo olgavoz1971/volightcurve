@@ -15,8 +15,7 @@ Support for everyday non-VOTable files is covered below — it is pragmatic,
 not a proposed standard.
 
 Standalone **src-layout** package (`import volightcurve`). No web UI
-dependency. Day-to-day edits belong in this tree; install into the host app
-venv with ``pip install -e``.
+dependency. To install it, see [Install](#install).
 
 ## Read VOTables through this package (unquoted `electron` units)
 
@@ -176,13 +175,32 @@ Do **not** embed Pogson / asinh formulae in host apps — always call ``PhotCal`
 Per-column PhotCals on ``VOLightCurve.calibrations`` are the long-term model (mag and
 flux columns may differ).
 
-## Install (editable, recommended)
+## Install
 
-From a virtualenv that already has (or will install) the declared dependencies:
+The library alone, from a release tag (no clone needed):
 
 ```bash
-pip install -e /path/to/volightcurve
+pip install "volightcurve @ git+https://github.com/olgavoz1971/volightcurve.git@v0.2.0"
 ```
+
+Two lines are released. `v0.2.0` writes the annotation of the light-curve
+annotation proposal (see [docs/proposal_corrections.md](docs/proposal_corrections.md)).
+`v0.1.1` writes the annotation of the IVOA Note named above; it is frozen.
+Both have the same package name, so each needs its own virtual environment.
+
+**Agents: clone the tag.** The Cursor Agent skill (`.cursor/skills/volightcurve/`),
+`examples/` and `docs/` are not part of the installed package; they come only
+with a clone:
+
+```bash
+git clone --branch v0.2.0 https://github.com/olgavoz1971/volightcurve.git
+cd volightcurve
+pip install .
+```
+
+**Development:** from a clone, `pip install -e ".[dev]"`. An editable install
+keeps the version it had when it was installed: reinstall it after a version
+change.
 
 ```python
 from volightcurve import (
@@ -197,7 +215,7 @@ from volightcurve import (
 ## Cursor Agent skill
 
 ``pip install`` does **not** install Cursor skills. The Agent skill lives at
-``.cursor/skills/volightcurve/`` in this checkout (self-contained:
+``.cursor/skills/volightcurve/`` in a clone (see [Install](#install); self-contained:
 ``SKILL.md`` plus ``references/``).
 
 To use it in a **fresh host project** (or globally on this machine), copy or
@@ -223,7 +241,7 @@ skill-only notes such as column discovery, re-copy or refresh files under
 See ``examples/basic_workflow.py``:
 
 ```bash
-# with editable install, or PYTHONPATH=src
+# from a clone, after pip install
 python examples/basic_workflow.py
 ```
 

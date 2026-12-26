@@ -49,12 +49,14 @@ This skill folder is self-contained: extra detail lives under
 1. Ensure the package is importable and meets the skill pin:
 
    ```bash
-   pip install -e /path/to/volightcurve   # preferred from a checkout
+   git clone --branch v0.2.0 https://github.com/olgavoz1971/volightcurve.git
+   pip install ./volightcurve
    python -c "import volightcurve; print(volightcurve.__version__)"
    ```
 
-   Prefer an editable install from the package checkout. The printed version
-   must be `>= 0.1.0`.
+   This skill comes with a clone of the package, not with `pip install`. The
+   printed version must be `0.2.x` (the annotation proposal); `0.1.1` is the
+   frozen IVOA Note line, whose skill is in a clone of tag `v0.1.1`.
 
 2. If import fails or `__version__` is too old / unknown, fix the environment
    first; do not fall back to a from-scratch parser.
