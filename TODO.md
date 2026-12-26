@@ -48,9 +48,23 @@ command, and a wrong mix fails at install time, not at import time.
 5. After that the merge into main changes no user's installation; the
    `-proposed` worktrees and the second venv can go.
 
-**To decide.** The version numbers; whether the old set gets bug fixes (a
-branch `annotation-note`) or is frozen; whether lc_discovery's import check is
-wanted or the pin alone is enough.
+**Decided (2026-12-26).** Main is the Proposal line; the Note line can still be
+installed, by version.
+
+- The Note line is frozen: tags only, no branch, no fixes. Each repository gets
+  one commit on top of `before-proposed-annotation` (still the tip of main,
+  master for lc_discovery, on 2026-12-26) that sets the version and pins the
+  dependencies of the Note line, tagged and pushed.
+- Versions: Note line volightcurve `v0.1.1`, lc_discovery `v0.0.4`, skvo_veb_2
+  `v0.1.1`; Proposal line volightcurve `0.2.0`, lc_discovery `0.1.0`, skvo_veb_2
+  `0.2.0`. The Aladin component is part of the sets: the Proposal line needs
+  `v0.0.10` or later (Sky map, two maps per page).
+- lc_discovery checks the volightcurve version at import (Proposal line:
+  0.2.x) and stops with a clear message otherwise; the pin alone does not
+  protect editable development folders.
+- The two lines can be installed side by side only in two venvs (same package
+  names). Reading is not the reason for the Note line: the Proposal line reads
+  Note-style VOTables (ingestion upgrades them); only writing differs.
 
 ## Derive a magnitude error from the measure group (opened 2026-12-22)
 
