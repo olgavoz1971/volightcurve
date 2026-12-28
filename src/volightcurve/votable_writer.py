@@ -173,6 +173,45 @@ def _force_vounits_on_wire(vot_file) -> None:
         element._unit = u.UnrecognizedUnit(text)
 
 
+INDENT = "  "  # two spaces per level in issued VOTables; Astropy writes one
+
+
+def _indent_two_spaces(payload: bytes) -> bytes:
+    """Indents the XML of ``VOTableFile.to_xml`` by two spaces per level instead of one.
+
+    Astropy's ``XMLWriter`` has no setting for it. Only layout changes, never a value: a
+    line is re-indented when its first character after the spaces is ``<`` (markup; a
+    ``<`` in content is always written ``&lt;``), or when it is wrapped ``DESCRIPTION``
+    text, which Astropy indents one level below its tag. Inside ``TABLEDATA`` only the
+    ``TR`` and ``TD`` tag lines move, so a cell value with a line break keeps its spaces.
+
+    Args:
+        payload (bytes): UTF-8 XML written by Astropy.
+
+    Returns:
+        bytes: The same document with the doubled indentation.
+    """
+    lines = payload.decode("utf-8").split("\n")
+    out, in_description, in_tabledata = [], False, False
+    for line in lines:
+        text = line.lstrip(" ")
+        depth = len(line) - len(text)
+        if in_tabledata:
+            move = text.startswith(("<TR", "</TR", "<TD", "</TABLEDATA"))
+        else:
+            move = text.startswith("<") or in_description
+        out.append(INDENT * depth + text if move else line)
+        if text.startswith("<TABLEDATA"):
+            in_tabledata = True
+        elif text.startswith("</TABLEDATA"):
+            in_tabledata = False
+        elif text == "<DESCRIPTION>":
+            in_description = True
+        elif text.startswith("</DESCRIPTION>") or text.endswith("</DESCRIPTION>"):
+            in_description = False
+    return "\n".join(out).encode("utf-8")
+
+
 def _repair_votable_xml_char_param_ampersands(payload: bytes) -> bytes:
     """Corrects double-escaped ampersands in astropy VOTable XML char PARAM values.
 
@@ -902,6 +941,7 @@ def write_vo_lightcurve(
     payload = rewrite_astropy_empty_unit_attributes(buffer.getvalue())
     if needs_ampersand_repair:
         payload = _repair_votable_xml_char_param_ampersands(payload)
+    payload = _indent_two_spaces(payload)
     if hasattr(output_stream_or_path, "write"):
         output_stream_or_path.write(payload)
     else:
