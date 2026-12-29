@@ -211,8 +211,8 @@ UCDs. Export does **not** add validation: it must not refuse a file because
 several time, magnitude, flux, or error columns are present, because photcal
 is incomplete, or because names are not a preferred spelling.
 
-**PhotCal:** when ``VOLightCurve.photdms`` has an entry for a column, write
-that calibration with **that** column. Do not drop extra science columns so
+**PhotCal:** when ``VOLightCurve.calibrations`` has an entry for a column, write
+its calibrations with **that** column. Do not drop extra science columns so
 that only one photometry column remains.
 
 ### VOTable (UCD-capable)

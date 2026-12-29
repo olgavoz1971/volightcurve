@@ -193,14 +193,15 @@ for path in Path("data").glob("*"):  # user folder
     if path.suffix.lower() not in {".vot", ".xml", ".dat", ".csv", ".ecsv"}:
         continue
     volc = read_lightcurve(path, filename=path.name)
-    # PhotCal lives on photdms[column].photcal
-    photdm = next(iter(volc.photdms.values()))
-    if photdm.photcal is None:
-        raise RuntimeError(f"{path}: no PhotCal; cannot convert to flux")
     # Discover by UCD — do not hard-code "mag" / "flux_error"
     mag_cols = volc.get_mag_colnames()
     flux_cols = volc.get_flux_colnames()
     if mag_cols:
+        # calibrations[column] lists every calibration of a column; calibration_of
+        # gives the one and raises when there are several (nothing is chosen for you)
+        photdm = volc.calibration_of(mag_cols[0])
+        if photdm is None or photdm.photcal is None:
+            raise RuntimeError(f"{path}: no PhotCal; cannot convert to flux")
         flux_col = volc.add_flux_column_from_mag(mag_cols[0])
     elif not flux_cols:
         raise RuntimeError(f"{path}: no mag or flux column via UCD discovery")
@@ -249,14 +250,14 @@ Everything else the package exports is for advanced use; you do not need it for 
 | `read_lightcurve` | First file step |
 | `write_lightcurve` | Last file step |
 | `assemble_volightcurve` | Table + explicit calibration → `VOLightCurve` |
-| `VOLightCurve` | In-memory table + `photdms` + TIMESYS |
+| `VOLightCurve` | In-memory table + `calibrations` (column → list of `PhotDM`) + TIMESYS |
 | `PhotCal` | Conversion façade → nested `ZeroPoint` (Pogson live) |
 | `PhotometryFilter` | `filter_id` (PhotDM `identifier`: Filter Profile Service code such as `TESS/TESS.Red`, unique) + `name` (short human label such as `Red`, for file names, titles, plots) |
 | `get_*_colnames` / `get_error_colnames` | UCD column discovery (see above) |
 | `VOLightCurve.get_observation_times` | Absolute times (`Time`) from the declared time origin and scale |
 | `VOLightCurve.get_observation_jd` / `get_observation_mjd` | The same as float arrays (JD or MJD) |
 
-PhotDM shape (simplified): `VOLightCurve.photdms[col]` → hub → `PhotCal` →
+PhotDM shape (simplified): `VOLightCurve.calibrations[col]` (a list) → hub → `PhotCal` →
 `PogsonZeroPoint` / stubs. Filter passport:
 `photDM:PhotometryFilter.identifier`; human label:
 `photDM:PhotometryFilter.name`. Optional free text about a calibration:

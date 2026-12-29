@@ -77,8 +77,10 @@ def main() -> None:
     axes[0].set_ylabel("Magnitude")
     axes[0].set_title("Magnitude view")
 
-    # Direct PhotCal façade: mag → flux → mag round-trip (+ error helpers)
-    photdm = next(iter(volc.photdms.values()))
+    # Direct PhotCal façade: mag → flux → mag round-trip (+ error helpers).
+    # calibrations[column] lists every calibration of a column; calibration_of gives
+    # the one and raises when there are several (nothing is chosen for you).
+    photdm = volc.calibration_of("mag")
     pc: PhotCal = photdm.photcal
     mag_q = volc.table["mag"]
     mag_err_q = volc.table["mag_err"]
@@ -122,15 +124,15 @@ def main() -> None:
     axes[1].set_ylabel(f"Flux ({volc.table[flux_col].unit})")
     axes[1].set_title("Flux view (PhotCal mag→flux)")
 
+    # A VOTable keeps mag and flux with their calibration; a .dat holds one
+    # photometry column only, so write_lightcurve refuses one for this light curve.
     out_dir = Path(tempfile.mkdtemp(prefix="volightcurve_demo_"))
-    dat_path = out_dir / "demo.dat"
     vot_path = out_dir / "demo.vot"
-    write_lightcurve(volc, "ascii.commented_header", destination=dat_path)
     write_lightcurve(volc, "votable_binary", destination=vot_path)
-    logger.info("Wrote %s and %s", dat_path, vot_path)
+    logger.info("Wrote %s", vot_path)
 
-    restored = read_lightcurve(dat_path, filename=str(dat_path.name))
-    logger.info("Re-read .dat → %s", restored)
+    restored = read_lightcurve(vot_path, filename=str(vot_path.name))
+    logger.info("Re-read .vot → %s", restored)
 
     fig.suptitle("volightcurve basic workflow")
     plt.show()
